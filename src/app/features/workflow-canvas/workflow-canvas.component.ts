@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, signal, ElementRef, ViewChild, Afte
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { WorkflowService, WorkflowNode } from '../../core/services/workflow.service';
 import { ExecutionService } from '../../core/services/execution.service';
+import { ValidationService, ValidationError } from '../../core/services/validation.service';
 
 interface DragState {
   isDragging: boolean;
@@ -128,8 +129,24 @@ interface KeyboardState {
                [class.executing]="getNodeExecutionState(node.id) === 'running'"
                [class.success]="getNodeExecutionState(node.id) === 'success'"
                [class.error]="getNodeExecutionState(node.id) === 'error'"
+               [class.validation-error]="getNodeValidationStatus(node.id) === 'error'"
+               [class.validation-warning]="getNodeValidationStatus(node.id) === 'warning'"
                (mousedown)="onNodeMouseDown($event, node)"
                (click)="selectNode(node)">
+            
+            <!-- Validation Status Indicator -->
+            @if (getNodeValidationStatus(node.id) !== 'valid') {
+              <div class="validation-status" [attr.data-status]="getNodeValidationStatus(node.id)">
+                @switch (getNodeValidationStatus(node.id)) {
+                  @case ('error') {
+                    <div class="validation-icon error" title="Validation errors">⚠️</div>
+                  }
+                  @case ('warning') {
+                    <div class="validation-icon warning" title="Validation warnings">⚠️</div>
+                  }
+                }
+              </div>
+            }
             
             <!-- Execution Status Indicator -->
             <div class="execution-status" [attr.data-status]="getNodeExecutionState(node.id)">
@@ -377,10 +394,21 @@ interface KeyboardState {
       box-shadow: 0 0 20px rgba(237, 76, 92, 0.3);
     }
 
-    .execution-status {
+    /* Validation States */
+    .workflow-node.validation-error {
+      border: 2px solid var(--n8n-error);
+      box-shadow: 0 0 20px rgba(237, 76, 92, 0.3);
+    }
+
+    .workflow-node.validation-warning {
+      border: 2px solid var(--n8n-warning);
+      box-shadow: 0 0 20px rgba(255, 184, 0, 0.2);
+    }
+
+    .validation-status {
       position: absolute;
       top: -8px;
-      right: -8px;
+      left: -8px;
       width: 20px;
       height: 20px;
       border-radius: 50%;
@@ -389,51 +417,29 @@ interface KeyboardState {
       justify-content: center;
       font-size: 12px;
       font-weight: bold;
-      z-index: 10;
-      
-      &[data-status="running"] {
-        background-color: var(--n8n-warning);
-        color: white;
-      }
-      
-      &[data-status="success"] {
-        background-color: var(--n8n-success);
-        color: white;
-      }
+      z-index: 11;
       
       &[data-status="error"] {
         background-color: var(--n8n-error);
         color: white;
       }
+      
+      &[data-status="warning"] {
+        background-color: var(--n8n-warning);
+        color: white;
+      }
     }
 
-    .loading-spinner {
-      width: 12px;
-      height: 12px;
-      border: 2px solid rgba(255, 255, 255, 0.3);
-      border-radius: 50%;
-      border-top-color: white;
-      animation: spin 1s linear infinite;
-    }
-
-    .success-icon,
-    .error-icon {
-      font-size: 12px;
+    .validation-icon {
+      font-size: 10px;
       line-height: 1;
-    }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
+      
+      &.error {
+        color: white;
       }
-    }
-
-    @keyframes pulse-warning {
-      0%, 100% {
-        box-shadow: 0 0 20px rgba(255, 184, 0, 0.3);
-      }
-      50% {
-        box-shadow: 0 0 30px rgba(255, 184, 0, 0.6);
+      
+      &.warning {
+        color: white;
       }
     }
 
@@ -567,6 +573,7 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
   constructor(
     public workflowService: WorkflowService,
     public executionService: ExecutionService,
+    public validationService: ValidationService,
     @Inject(PLATFORM_ID) private platformId: Object
   ) {
     // Effect to handle selection changes
@@ -1076,5 +1083,17 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
     // but we can add visual feedback here
     console.log('Workflow saved');
     // TODO: Add toast notification
+  }
+
+  // Get node validation errors
+  getNodeValidationErrors(nodeId: string): ValidationError[] {
+    return this.validationService.validateNode(nodeId);
+  }
+
+  getNodeValidationStatus(nodeId: string): 'valid' | 'warning' | 'error' {
+    const errors = this.getNodeValidationErrors(nodeId);
+    if (errors.some(e => e.type === 'error')) return 'error';
+    if (errors.some(e => e.type === 'warning')) return 'warning';
+    return 'valid';
   }
 }

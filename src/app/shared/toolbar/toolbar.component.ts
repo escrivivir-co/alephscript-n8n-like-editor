@@ -10,6 +10,7 @@ import { WorkflowService } from '../../core/services/workflow.service';
 import { ExecutionService } from '../../core/services/execution.service';
 import { WorkflowsModalComponent } from '../workflows-modal/workflows-modal.component';
 import { ExecutionsModalComponent } from '../executions-modal/executions-modal.component';
+import { ValidationPanelComponent } from '../validation-panel/validation-panel.component';
 
 @Component({
   selector: 'app-toolbar',
@@ -19,7 +20,8 @@ import { ExecutionsModalComponent } from '../executions-modal/executions-modal.c
     MatButtonModule,
     MatIconModule,
     MatMenuModule,
-    MatDividerModule
+    MatDividerModule,
+    ValidationPanelComponent
   ],
   templateUrl: './toolbar.component.html',
   styleUrl: './toolbar.component.scss',
