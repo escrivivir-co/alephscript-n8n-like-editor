@@ -1,1 +1,81 @@
-/* You can add global styles to this file, and also import other style files */
+
+/* n8n Clone Global Styles */
+// Angular Material theme configuration - MUST be first
+@use '@angular/material' as mat;
+
+@include mat.core();
+
+// Import themes and base styles after Material core
+@import 'styles/themes/variables';
+@import 'styles/base/base';
+
+// Custom n8n-inspired Material theme using the new API
+$n8n-angular-clone-theme: mat.define-theme((
+  color: (
+    theme-type: light,
+    primary: mat.$orange-palette,
+  ),
+  typography: (
+    brand-family: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    plain-family: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  ),
+  density: (
+    scale: 0,
+  )
+));
+
+// Include theme styles for core and each component used in your app
+:root {
+  @include mat.all-component-themes($n8n-angular-clone-theme);
+}
+
+// Dark theme
+$n8n-angular-clone-dark-theme: mat.define-theme((
+  color: (
+    theme-type: dark,
+    primary: mat.$orange-palette,
+  ),
+  typography: (
+    brand-family: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    plain-family: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  ),
+  density: (
+    scale: 0,
+  )
+));
+
+[data-theme="dark"] {
+  @include mat.all-component-colors($n8n-angular-clone-dark-theme);
+}
+
+// Override Material Design components to match n8n style
+.mat-toolbar {
+  background-color: var(--n8n-bg-sidebar) !important;
+  color: var(--n8n-text-primary) !important;
+  border-bottom: 1px solid var(--n8n-border-light) !important;
+}
+
+.mat-mdc-button, .mat-mdc-raised-button, .mat-mdc-icon-button, .mat-mdc-fab, .mat-mdc-mini-fab {
+  border-radius: var(--n8n-radius-md) !important;
+}
+
+.mat-mdc-card {
+  background-color: var(--n8n-bg-card) !important;
+  color: var(--n8n-text-primary) !important;
+  border-radius: var(--n8n-radius-lg) !important;
+  box-shadow: var(--n8n-shadow-md) !important;
+}
+
+.mat-drawer {
+  background-color: var(--n8n-bg-sidebar) !important;
+  color: var(--n8n-text-primary) !important;
+  border-right: 1px solid var(--n8n-border-light) !important;
+}
+
+.mat-mdc-list-item {
+  color: var(--n8n-text-primary) !important;
+  
+  &:hover {
+    background-color: var(--n8n-border-light) !important;
+  }
+}

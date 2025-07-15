@@ -1,0 +1,99 @@
+// n8n Color Palette
+:root {
+  // Primary Colors (n8n brand)
+  --n8n-primary: #ff6d5a;
+  --n8n-primary-light: #ff8a7b;
+  --n8n-primary-dark: #e55a47;
+  
+  // Background Colors
+  --n8n-bg-canvas: #f7f7f7;
+  --n8n-bg-sidebar: #ffffff;
+  --n8n-bg-panel: #ffffff;
+  --n8n-bg-node: #ffffff;
+  --n8n-bg-card: #ffffff;
+  
+  // Text Colors
+  --n8n-text-primary: #1f2937;
+  --n8n-text-secondary: #6b7280;
+  --n8n-text-muted: #9ca3af;
+  --n8n-text-inverse: #ffffff;
+  
+  // Border Colors
+  --n8n-border-light: #e5e7eb;
+  --n8n-border-medium: #d1d5db;
+  --n8n-border-dark: #9ca3af;
+  
+  // Status Colors
+  --n8n-success: #10b981;
+  --n8n-warning: #f59e0b;
+  --n8n-error: #ef4444;
+  --n8n-info: #3b82f6;
+  
+  // Node Connection Colors
+  --n8n-connection-main: #999999;
+  --n8n-connection-success: #10b981;
+  --n8n-connection-error: #ef4444;
+  
+  // Shadows
+  --n8n-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --n8n-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  --n8n-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  --n8n-shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  
+  // Spacing
+  --n8n-spacing-xs: 4px;
+  --n8n-spacing-sm: 8px;
+  --n8n-spacing-md: 16px;
+  --n8n-spacing-lg: 24px;
+  --n8n-spacing-xl: 32px;
+  --n8n-spacing-2xl: 48px;
+  
+  // Border Radius
+  --n8n-radius-sm: 4px;
+  --n8n-radius-md: 6px;
+  --n8n-radius-lg: 8px;
+  --n8n-radius-xl: 12px;
+  
+  // Z-index
+  --n8n-z-sidebar: 100;
+  --n8n-z-toolbar: 200;
+  --n8n-z-modal: 1000;
+  --n8n-z-tooltip: 1100;
+}
+
+// Dark Theme
+[data-theme="dark"] {
+  --n8n-bg-canvas: #1f2937;
+  --n8n-bg-sidebar: #111827;
+  --n8n-bg-panel: #111827;
+  --n8n-bg-node: #374151;
+  --n8n-bg-card: #374151;
+  
+  --n8n-text-primary: #f9fafb;
+  --n8n-text-secondary: #d1d5db;
+  --n8n-text-muted: #9ca3af;
+  
+  --n8n-border-light: #374151;
+  --n8n-border-medium: #4b5563;
+  --n8n-border-dark: #6b7280;
+}
+
+// Typography
+:root {
+  --n8n-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --n8n-font-size-xs: 12px;
+  --n8n-font-size-sm: 14px;
+  --n8n-font-size-md: 16px;
+  --n8n-font-size-lg: 18px;
+  --n8n-font-size-xl: 20px;
+  --n8n-font-size-2xl: 24px;
+  
+  --n8n-font-weight-normal: 400;
+  --n8n-font-weight-medium: 500;
+  --n8n-font-weight-semibold: 600;
+  --n8n-font-weight-bold: 700;
+  
+  --n8n-line-height-tight: 1.25;
+  --n8n-line-height-normal: 1.5;
+  --n8n-line-height-relaxed: 1.75;
+}

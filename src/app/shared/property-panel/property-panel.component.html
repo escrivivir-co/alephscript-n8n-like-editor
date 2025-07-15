@@ -1,0 +1,30 @@
+<div class="n8n-property-panel">
+  <div class="panel-header">
+    <h3>Node Properties</h3>
+    <button mat-icon-button (click)="closePanel()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+  
+  <div class="panel-content">
+    @if (selectedNode(); as node) {
+      <div class="node-info">
+        <div class="node-title">{{ node.name }}</div>
+        <div class="node-type">{{ node.type }}</div>
+      </div>
+      
+      <mat-divider></mat-divider>
+      
+      <div class="properties-section">
+        <h4>Configuration</h4>
+        <!-- Basic properties form will go here -->
+        <p>Properties editor coming soon...</p>
+      </div>
+    } @else {
+      <div class="empty-state">
+        <mat-icon>settings</mat-icon>
+        <p>Select a node to configure its properties</p>
+      </div>
+    }
+  </div>
+</div>

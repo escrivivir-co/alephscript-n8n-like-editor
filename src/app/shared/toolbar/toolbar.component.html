@@ -1,0 +1,139 @@
+<mat-toolbar class="n8n-toolbar">
+  <!-- Left Section - Logo & Navigation -->
+  <div class="toolbar-left">
+    <div class="n8n-logo">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+        <path d="M16 2L30 9v14L16 30 2 23V9l14-7z" fill="var(--n8n-primary)"/>
+        <text x="16" y="20" text-anchor="middle" fill="white" font-size="12" font-weight="bold">n8n</text>
+      </svg>
+    </div>
+    
+    <nav class="toolbar-nav">
+      <button mat-button class="nav-button active" (click)="openWorkflowsModal()">
+        <mat-icon>account_tree</mat-icon>
+        Workflows
+      </button>
+      <button mat-button class="nav-button" (click)="openExecutions()">
+        <mat-icon>play_arrow</mat-icon>
+        Executions
+      </button>
+      <button mat-button class="nav-button">
+        <mat-icon>settings</mat-icon>
+        Settings
+      </button>
+    </nav>
+  </div>
+
+  <!-- Center Section - Workflow Name -->
+  <div class="toolbar-center">
+    <div class="workflow-name">
+      <input 
+        type="text" 
+        [value]="workflowName()"
+        (input)="updateWorkflowName($event)"
+        placeholder="Untitled workflow"
+        class="workflow-name-input">
+      <mat-icon class="edit-icon">edit</mat-icon>
+    </div>
+  </div>
+
+  <!-- Right Section - Actions -->
+  <div class="toolbar-right">
+    <div class="toolbar-actions">
+      <!-- Workflow Controls -->
+      <button 
+        mat-button 
+        class="save-btn"
+        (click)="saveWorkflow()"
+        [disabled]="isSaving()">
+        <mat-icon>save</mat-icon>
+        @if (isSaving()) {
+          Saving...
+        } @else {
+          Save
+        }
+      </button>
+
+      <button 
+        mat-button 
+        class="new-btn"
+        (click)="createNewWorkflow()">
+        <mat-icon>add</mat-icon>
+        New
+      </button>
+      
+      <!-- Execution Controls -->
+      <button 
+        mat-raised-button 
+        color="primary" 
+        class="execute-btn"
+        [disabled]="isExecuting()"
+        (click)="executeWorkflow()">
+        @if (isExecuting()) {
+          <ng-container>
+            <mat-icon class="executing">sync</mat-icon>
+            Executing...
+          </ng-container>
+        } @else {
+          <ng-container>
+            <mat-icon>play_arrow</mat-icon>
+            Execute
+          </ng-container>
+        }
+      </button>
+      
+      <button 
+        mat-stroked-button 
+        class="test-btn"
+        [disabled]="isExecuting()"
+        (click)="testWorkflow()">
+        <mat-icon>bug_report</mat-icon>
+        Test
+      </button>
+
+      <!-- Save Status -->
+      <div class="save-status">
+        @if (isSaving()) {
+          <mat-icon class="saving">sync</mat-icon>
+          <span>Saving...</span>
+        } @else {
+          <mat-icon class="saved">check_circle</mat-icon>
+          <span>Saved</span>
+        }
+      </div>
+
+      <!-- Theme Toggle -->
+      <button 
+        mat-icon-button 
+        (click)="toggleTheme()"
+        [attr.aria-label]="'Switch to ' + (isDarkTheme() ? 'light' : 'dark') + ' theme'">
+        @if (isDarkTheme()) {
+          <mat-icon>light_mode</mat-icon>
+        } @else {
+          <mat-icon>dark_mode</mat-icon>
+        }
+      </button>
+
+      <!-- User Menu -->
+      <button mat-icon-button [matMenuTriggerFor]="userMenu">
+        <mat-icon>account_circle</mat-icon>
+      </button>
+      
+      <mat-menu #userMenu="matMenu">
+        <button mat-menu-item>
+          <mat-icon>person</mat-icon>
+          Profile
+        </button>
+        <button mat-menu-item>
+          <mat-icon>help</mat-icon>
+          Help
+        </button>
+        <mat-divider></mat-divider>
+        <button mat-menu-item>
+          <mat-icon>logout</mat-icon>
+          Logout
+        </button>
+      </mat-menu>
+    </div>
+  </div>
+</mat-toolbar>
