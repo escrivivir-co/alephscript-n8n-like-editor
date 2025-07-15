@@ -58,6 +58,7 @@ export class WorkflowService {
   currentWorkflow = this._currentWorkflow.asReadonly();
   workflowName = computed(() => this._currentWorkflow().name);
   workflowNodes = computed(() => this._currentWorkflow().nodes);
+  workflowConnections = computed(() => this._currentWorkflow().connections);
   selectedNodeId = this._selectedNodeId.asReadonly();
   selectedNode = computed(() => {
     const nodeId = this._selectedNodeId();

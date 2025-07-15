@@ -3,6 +3,8 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { WorkflowService, WorkflowNode } from '../../core/services/workflow.service';
 import { ExecutionService } from '../../core/services/execution.service';
 import { ValidationService, ValidationError } from '../../core/services/validation.service';
+import { SmartContextMenuComponent, ContextMenuPosition } from '../../shared/smart-context-menu/smart-context-menu.component';
+import { AISuggestion } from '../../core/services/ai-assistant.service';
 
 interface DragState {
   isDragging: boolean;
@@ -39,7 +41,7 @@ interface KeyboardState {
 @Component({
   selector: 'app-workflow-canvas',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, SmartContextMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="workflow-canvas" 
@@ -48,6 +50,7 @@ interface KeyboardState {
          (drop)="onDrop($event)"
          (dragover)="onDragOver($event)"
          (mousedown)="onCanvasMouseDown($event)"
+         (contextmenu)="onCanvasContextMenu($event)"
          (mousemove)="onCanvasMouseMove($event)"
          (mouseup)="onCanvasMouseUp($event)"
          (wheel)="onWheel($event)"
@@ -207,6 +210,17 @@ interface KeyboardState {
         </div>        }
       </div>
     </div>
+
+    <!-- Smart Context Menu -->
+    <app-smart-context-menu
+      [position]="contextMenuPosition()"
+      [isVisible]="contextMenuVisible()"
+      [targetNodeId]="contextMenuTargetNode()"
+      (close)="closeContextMenu()"
+      (suggestionSelect)="onSuggestionSelect($event)"
+      (nodeAdd)="onContextNodeAdd($event)"
+      (actionSelect)="onContextAction($event)">
+    </app-smart-context-menu>
   `,
   styles: [`
     .workflow-canvas {
@@ -561,6 +575,11 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
   // Zoom and Pan state
   canvasTransform = signal<CanvasTransform>({ zoom: 1, panX: 0, panY: 0 });
   panState = signal<PanState>({ isPanning: false, startX: 0, startY: 0, initialPanX: 0, initialPanY: 0 });
+  
+  // Smart Context Menu state
+  contextMenuVisible = signal<boolean>(false);
+  contextMenuPosition = signal<ContextMenuPosition>({ x: 0, y: 0 });
+  contextMenuTargetNode = signal<string | undefined>(undefined);
   
   // Zoom constants
   private readonly MIN_ZOOM = 0.1;
@@ -1203,5 +1222,142 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
     if (errors.some(e => e.type === 'error')) return 'error';
     if (errors.some(e => e.type === 'warning')) return 'warning';
     return 'valid';
+  }
+
+  // Smart Context Menu Methods
+  onCanvasContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    
+    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+    const position: ContextMenuPosition = {
+      x: event.clientX,
+      y: event.clientY
+    };
+
+    this.contextMenuPosition.set(position);
+    this.contextMenuTargetNode.set(undefined);
+    this.contextMenuVisible.set(true);
+  }
+
+  onNodeContextMenu(event: MouseEvent, nodeId: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    
+    const position: ContextMenuPosition = {
+      x: event.clientX,
+      y: event.clientY
+    };
+
+    this.contextMenuPosition.set(position);
+    this.contextMenuTargetNode.set(nodeId);
+    this.contextMenuVisible.set(true);
+  }
+
+  closeContextMenu(): void {
+    this.contextMenuVisible.set(false);
+  }
+
+  async onSuggestionSelect(suggestion: AISuggestion): Promise<void> {
+    try {
+      // The AI Assistant service will handle applying the suggestion
+      // This could include creating new nodes, connecting them, etc.
+      console.log('Applying AI suggestion:', suggestion);
+      
+      // For demo purposes, we'll create a simple node if it's a next-node suggestion
+      if (suggestion.type === 'next-node' && suggestion.nodeType && suggestion.position) {
+        const newNode = this.workflowService.addNode(suggestion.nodeType, {
+          x: suggestion.position.x - 400, // Adjust for canvas coordinates
+          y: suggestion.position.y - 200
+        });
+
+        // Auto-connect if target node specified
+        if (suggestion.targetNodeId) {
+          this.workflowService.addConnection(suggestion.targetNodeId, newNode.id);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to apply suggestion:', error);
+    }
+  }
+
+  onContextNodeAdd(event: { type: string; position: ContextMenuPosition }): void {
+    // Handle manual node addition from context menu
+    console.log('Adding node from context menu:', event);
+  }
+
+  async onContextAction(action: string): Promise<void> {
+    switch (action) {
+      case 'generate-workflow':
+        // Open AI workflow generation dialog
+        console.log('Opening workflow generation dialog');
+        break;
+      case 'optimize-layout':
+        this.optimizeWorkflowLayout();
+        break;
+      case 'analyze-workflow':
+        // Trigger workflow analysis
+        console.log('Analyzing workflow');
+        break;
+      case 'show-all-suggestions':
+        // Show expanded suggestions panel
+        console.log('Showing all suggestions');
+        break;
+    }
+  }
+
+  private optimizeWorkflowLayout(): void {
+    // Simple auto-layout algorithm
+    const workflow = this.workflowService.currentWorkflow();
+    if (!workflow || workflow.nodes.length === 0) return;
+
+    const nodes = workflow.nodes;
+    const connections = workflow.connections;
+
+    // Find root nodes (nodes with no incoming connections)
+    const hasIncoming = new Set(connections.map((c: any) => c.target));
+    const rootNodes = nodes.filter(n => !hasIncoming.has(n.id));
+
+    // Arrange nodes in a grid starting from root nodes
+    const SPACING_X = 250;
+    const SPACING_Y = 150;
+
+    // Level-based layout
+    const visited = new Set<string>();
+    const levels: string[][] = [];
+
+    const assignLevel = (nodeId: string, level: number) => {
+      if (visited.has(nodeId)) return;
+      visited.add(nodeId);
+
+      if (!levels[level]) levels[level] = [];
+      levels[level].push(nodeId);
+
+      // Process children
+      const outgoing = connections.filter((c: any) => c.source === nodeId);
+      outgoing.forEach((conn: any) => assignLevel(conn.target, level + 1));
+    };
+
+    rootNodes.forEach(node => assignLevel(node.id, 0));
+
+    // Position nodes by level
+    levels.forEach((levelNodes, levelIndex) => {
+      levelNodes.forEach((nodeId, nodeIndex) => {
+        const node = nodes.find(n => n.id === nodeId);
+        if (node) {
+          const totalInLevel = levelNodes.length;
+          const startY = 100 - (totalInLevel * SPACING_Y) / 2;
+          
+          const newPosition = {
+            x: 100 + (levelIndex * SPACING_X),
+            y: startY + (nodeIndex * SPACING_Y)
+          };
+          
+          this.workflowService.updateNode(nodeId, { position: newPosition });
+        }
+      });
+    });
+
+    // Center the view on the layout
+    this.fitToContent();
   }
 }

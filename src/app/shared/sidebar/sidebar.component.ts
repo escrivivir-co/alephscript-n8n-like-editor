@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { AINodeService } from '../../core/services/ai-node.service';
 import { MCPService } from '../../core/services/mcp.service';
 import { AINodeCategory } from '../../core/types/ai-nodes.types';
+import { AIAssistantComponent } from '../ai-assistant/ai-assistant.component';
 
 interface NodeCategory {
   name: string;
@@ -44,7 +45,8 @@ interface NodeType {
     MatInputModule,
     MatBadgeModule,
     MatTooltipModule,
-    FormsModule
+    FormsModule,
+    AIAssistantComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -133,6 +135,11 @@ interface NodeType {
             </mat-expansion-panel>
           }
         }
+      </div>
+      
+      <!-- AI Assistant Panel -->
+      <div class="ai-assistant-container">
+        <app-ai-assistant></app-ai-assistant>
       </div>
     </div>
   `,
@@ -338,6 +345,20 @@ interface NodeType {
       font-size: 12px;
       text-align: center;
       font-weight: 500;
+    }
+
+    .ai-assistant-container {
+      margin-top: auto;
+      padding: 16px;
+      border-top: 1px solid var(--n8n-border-light);
+      background: var(--n8n-bg-sidebar);
+    }
+
+    // Responsive adjustments
+    @media (max-height: 800px) {
+      .ai-assistant-container {
+        padding: 8px;
+      }
     }
   `]
 })
