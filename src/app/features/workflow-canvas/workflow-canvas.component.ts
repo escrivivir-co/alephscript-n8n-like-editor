@@ -628,11 +628,119 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
         y: canvasY - 40
       };
 
-      // Use the service's addNode method
-      const newNode = this.workflowService.addNode(nodeData.name.toLowerCase(), position);
-      
-      // Update the node name to match the dropped node
-      this.workflowService.updateNode(newNode.id, { name: nodeData.name });
+      let newNode: any;
+
+      // Check if it's an AI node
+      if (nodeData.isAI && nodeData.aiType) {
+        // Create AI node with proper AI configuration
+        const aiConfig = this.getDefaultAIConfig(nodeData.aiType);
+        newNode = this.workflowService.addNode(nodeData.aiType, position);
+        
+        // Update with AI-specific properties
+        this.workflowService.updateNode(newNode.id, { 
+          name: nodeData.name
+        });
+        
+        // Set AI properties directly on the node
+        const node = this.workflowService.currentWorkflow().nodes.find(n => n.id === newNode.id);
+        if (node) {
+          (node as any).aiType = nodeData.aiType;
+          (node as any).aiConfig = aiConfig;
+        }
+      } else {
+        // Create regular node
+        newNode = this.workflowService.addNode(nodeData.name.toLowerCase(), position);
+        
+        // Update the node name to match the dropped node
+        this.workflowService.updateNode(newNode.id, { name: nodeData.name });
+      }
+    }
+  }
+
+  private getDefaultAIConfig(aiType: string): Record<string, any> {
+    switch (aiType) {
+      case 'mcp-server':
+        return {
+          serverUrl: '',
+          protocol: 'websocket',
+          timeout: 30000,
+          autoDiscovery: true
+        };
+      case 'mcp-tool':
+        return {
+          serverId: '',
+          toolName: '',
+          parameters: {},
+          execution: {
+            retries: 3,
+            timeout: 30000,
+            caching: false
+          }
+        };
+      case 'llm-provider':
+        return {
+          provider: 'openai',
+          model: 'gpt-4',
+          parameters: {
+            temperature: 0.7,
+            maxTokens: 2048
+          },
+          credentials: {},
+          rateLimiting: {
+            rpm: 60,
+            tpm: 90000
+          }
+        };
+      case 'prompt-template':
+        return {
+          template: {
+            user: 'Please analyze: {{input}}'
+          },
+          variables: [],
+          chaining: {
+            useContext: false
+          }
+        };
+      case 'text-analyzer':
+        return {
+          analysisType: 'sentiment',
+          outputFormat: 'structured'
+        };
+      case 'vector-embedding':
+        return {
+          provider: 'openai',
+          model: 'text-embedding-ada-002',
+          dimensions: 1536
+        };
+      case 'rag':
+        return {
+          vectorStore: '',
+          retrievalCount: 5,
+          similarityThreshold: 0.7
+        };
+      case 'ai-decision':
+        return {
+          decisionCriteria: '',
+          outputFormat: 'boolean'
+        };
+      case 'smart-loop':
+        return {
+          maxIterations: 10,
+          breakCondition: ''
+        };
+      case 'image-analysis':
+        return {
+          analysisType: 'description',
+          provider: 'openai'
+        };
+      case 'data-transformer':
+        return {
+          transformationType: 'format',
+          inputFormat: 'json',
+          outputFormat: 'json'
+        };
+      default:
+        return {};
     }
   }
 

@@ -1,0 +1,44 @@
+.ai-node-config {
+  .form-group {
+    margin-bottom: 16px;
+  }
+
+  mat-form-field {
+    width: 100%;
+  }
+
+  app-mcp-selector {
+    display: block;
+    margin-bottom: 16px;
+    padding: 16px;
+    border: 1px solid var(--n8n-border-light);
+    border-radius: var(--n8n-radius-md);
+    background-color: var(--n8n-bg-secondary);
+  }
+}
+
+.ai-node-info {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--n8n-text-secondary);
+
+  mat-icon {
+    font-size: 48px;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 16px;
+    color: #8B5CF6;
+  }
+
+  h4 {
+    margin: 0 0 8px 0;
+    color: var(--n8n-text-primary);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    font-size: 14px;
+  }
+}

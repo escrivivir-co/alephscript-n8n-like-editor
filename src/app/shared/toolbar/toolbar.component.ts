@@ -12,6 +12,7 @@ import { ExecutionService } from '../../core/services/execution.service';
 import { WorkflowsModalComponent } from '../workflows-modal/workflows-modal.component';
 import { ExecutionsModalComponent } from '../executions-modal/executions-modal.component';
 import { ValidationPanelComponent } from '../validation-panel/validation-panel.component';
+import { MCPServersModalComponent } from '../mcp-servers-modal/mcp-servers-modal.component';
 
 @Component({
   selector: 'app-toolbar',
@@ -96,6 +97,16 @@ export class ToolbarComponent {
       height: '600px',
       maxWidth: '90vw',
       maxHeight: '90vh'
+    });
+  }
+
+  openMCPServers(): void {
+    this.dialog.open(MCPServersModalComponent, {
+      width: '800px',
+      height: '700px',
+      maxWidth: '90vw',
+      maxHeight: '90vh',
+      panelClass: 'mcp-servers-modal-container'
     });
   }
 

@@ -10,6 +10,9 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { FormsModule } from '@angular/forms';
 import { WorkflowService, WorkflowNode } from '../../core/services/workflow.service';
 import { ExecutionService } from '../../core/services/execution.service';
+import { AINodeService } from '../../core/services/ai-node.service';
+import { MCPSelectorComponent, MCPSelection } from '../mcp-selector/mcp-selector.component';
+import { AINode } from '../../core/types/ai-nodes.types';
 
 @Component({
   selector: 'app-property-panel',
@@ -23,7 +26,8 @@ import { ExecutionService } from '../../core/services/execution.service';
     MatInputModule,
     MatSelectModule,
     MatTabsModule,
-    FormsModule
+    FormsModule,
+    MCPSelectorComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -135,7 +139,124 @@ import { ExecutionService } from '../../core/services/execution.service';
                         </div>
                       }
                       @default {
-                        <p class="no-config">No specific configuration available for this node type.</p>
+                        <!-- Check if it's an AI node -->
+                        @if (isAINode(selectedNode()!)) {
+                          <div class="ai-node-config">
+                            @switch (getAINodeType(selectedNode()!)) {
+                              @case ('mcp-server') {
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>Server URL</mat-label>
+                                    <input matInput 
+                                           [value]="getAIConfig('serverUrl')"
+                                           (input)="updateAIConfig('serverUrl', $any($event.target).value)"
+                                           placeholder="ws://localhost:8080" />
+                                  </mat-form-field>
+                                </div>
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>Protocol</mat-label>
+                                    <mat-select [value]="getAIConfig('protocol') || 'websocket'"
+                                               (selectionChange)="updateAIConfig('protocol', $event.value)">
+                                      <mat-option value="websocket">WebSocket</mat-option>
+                                      <mat-option value="stdio">STDIO</mat-option>
+                                      <mat-option value="http">HTTP</mat-option>
+                                      <mat-option value="sse">Server-Sent Events</mat-option>
+                                    </mat-select>
+                                  </mat-form-field>
+                                </div>
+                              }
+                              @case ('mcp-tool') {
+                                <app-mcp-selector 
+                                  title="Select MCP Tool"
+                                  [allowedTypes]="['tool']"
+                                  [preselectedServerId]="getAIConfig('serverId')"
+                                  [preselectedType]="'tool'"
+                                  (selectionChange)="onMCPSelectionChange($event)">
+                                </app-mcp-selector>
+                              }
+                              @case ('llm-provider') {
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>Provider</mat-label>
+                                    <mat-select [value]="getAIConfig('provider') || 'openai'"
+                                               (selectionChange)="updateAIConfig('provider', $event.value)">
+                                      <mat-option value="openai">OpenAI</mat-option>
+                                      <mat-option value="anthropic">Anthropic</mat-option>
+                                      <mat-option value="ollama">Ollama</mat-option>
+                                      <mat-option value="azure">Azure OpenAI</mat-option>
+                                      <mat-option value="custom">Custom</mat-option>
+                                    </mat-select>
+                                  </mat-form-field>
+                                </div>
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>Model</mat-label>
+                                    <input matInput 
+                                           [value]="getAIConfig('model')"
+                                           (input)="updateAIConfig('model', $any($event.target).value)"
+                                           placeholder="gpt-4" />
+                                  </mat-form-field>
+                                </div>
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>Temperature</mat-label>
+                                    <input matInput 
+                                           type="number"
+                                           min="0"
+                                           max="2"
+                                           step="0.1"
+                                           [value]="getAIConfig('temperature') || 0.7"
+                                           (input)="updateAIConfig('temperature', this.parseFloat($any($event.target).value))"
+                                           placeholder="0.7" />
+                                  </mat-form-field>
+                                </div>
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>Max Tokens</mat-label>
+                                    <input matInput 
+                                           type="number"
+                                           min="1"
+                                           [value]="getAIConfig('maxTokens') || 2048"
+                                           (input)="updateAIConfig('maxTokens', this.parseInt($any($event.target).value))"
+                                           placeholder="2048" />
+                                  </mat-form-field>
+                                </div>
+                              }
+                              @case ('prompt-template') {
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>System Prompt</mat-label>
+                                    <textarea matInput 
+                                              rows="3"
+                                              [value]="getAIConfig('systemPrompt')"
+                                              (input)="updateAIConfig('systemPrompt', $any($event.target).value)"
+                                              placeholder="You are a helpful assistant..."></textarea>
+                                  </mat-form-field>
+                                </div>
+                                <div class="form-group">
+                                  <mat-form-field appearance="outline">
+                                    <mat-label>User Template</mat-label>
+                                    <textarea matInput 
+                                              rows="4"
+                                              [value]="getAIConfig('userTemplate')"
+                                              (input)="updateAIConfig('userTemplate', $any($event.target).value)"
+                                              placeholder="Please analyze: { {input} }"></textarea>
+                                  </mat-form-field>
+                                </div>
+                              }
+                              @default {
+                                <div class="ai-node-info">
+                                  <mat-icon>smart_toy</mat-icon>
+                                  <h4>AI Node: {{ getAINodeType(selectedNode()!) }}</h4>
+                                  <p>This is an AI-powered node. Configuration coming soon.</p>
+                                </div>
+                              }
+                            }
+                          </div>
+                        } @else {
+                          <p class="no-config">No specific configuration available for this node type.</p>
+                        }
                       }
                     }
                   </mat-card-content>
@@ -489,6 +610,7 @@ import { ExecutionService } from '../../core/services/execution.service';
 export class PropertyPanelComponent {
   private workflowService = inject(WorkflowService);
   private executionService = inject(ExecutionService);
+  private aiNodeService = inject(AINodeService);
 
   // Computed signals for reactive data
   selectedNode = this.workflowService.selectedNode;
@@ -521,6 +643,61 @@ export class PropertyPanelComponent {
 
   closePanel(): void {
     this.workflowService.selectNode(null);
+  }
+
+  // AI Node methods
+  isAINode(node: WorkflowNode): boolean {
+    return 'aiType' in node && 'aiConfig' in node;
+  }
+
+  getAINodeType(node: WorkflowNode): string {
+    if (this.isAINode(node)) {
+      return (node as AINode).aiType;
+    }
+    return '';
+  }
+
+  getAIConfig(key: string): any {
+    const selected = this.selectedNode();
+    if (selected && this.isAINode(selected)) {
+      const aiNode = selected as AINode;
+      return aiNode.aiConfig?.[key];
+    }
+    return undefined;
+  }
+
+  updateAIConfig(key: string, value: any): void {
+    const selected = this.selectedNode();
+    if (selected && this.isAINode(selected)) {
+      const currentConfig = (selected as AINode).aiConfig || {};
+      const updatedConfig = {
+        ...currentConfig,
+        [key]: value
+      };
+      
+      // Update the AI config directly on the node
+      (selected as any).aiConfig = updatedConfig;
+      
+      // Notify the service of the change
+      this.workflowService.updateNode(selected.id, { name: selected.name });
+    }
+  }
+
+  onMCPSelectionChange(selection: MCPSelection | null): void {
+    if (selection) {
+      this.updateAIConfig('serverId', selection.serverId);
+      this.updateAIConfig('toolName', selection.item.name);
+      this.updateAIConfig('parameters', selection.parameters);
+    }
+  }
+
+  // Helper methods for template
+  parseFloat(value: string): number {
+    return parseFloat(value);
+  }
+
+  parseInt(value: string): number {
+    return parseInt(value, 10);
   }
 
   // Execution results methods
