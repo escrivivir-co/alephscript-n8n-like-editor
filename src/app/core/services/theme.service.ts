@@ -27,7 +27,7 @@ export class ThemeService {
       if (isPlatformBrowser(this.platformId)) {
         this.applyTheme(this.isDarkTheme());
       }
-    });
+    }, { allowSignalWrites: true });
   }
 
   toggleTheme(): void {

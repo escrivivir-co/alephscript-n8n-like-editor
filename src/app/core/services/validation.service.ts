@@ -67,7 +67,7 @@ export class ValidationService {
       effect(() => {
         this.workflowService.currentWorkflow();
         this.validateWorkflow();
-      });
+      }, { allowSignalWrites: true });
     }
   }
 

@@ -162,6 +162,43 @@
       }
     }
 
+    // Undo/Redo button group
+    .undo-redo-group {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      border: 1px solid var(--n8n-border-light);
+      border-radius: var(--n8n-radius-md);
+      padding: 2px;
+      background-color: var(--n8n-bg-primary);
+
+      .undo-btn,
+      .redo-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--n8n-radius-sm);
+        color: var(--n8n-text-secondary);
+        transition: all 0.2s ease;
+
+        mat-icon {
+          font-size: 18px;
+          width: 18px;
+          height: 18px;
+        }
+
+        &:hover:not(:disabled) {
+          background-color: var(--n8n-border-light);
+          color: var(--n8n-text-primary);
+        }
+
+        &:disabled {
+          color: var(--n8n-text-disabled);
+          cursor: not-allowed;
+          opacity: 0.5;
+        }
+      }
+    }
+
     .save-status {
       display: flex;
       align-items: center;

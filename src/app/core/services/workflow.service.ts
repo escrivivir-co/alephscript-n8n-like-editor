@@ -1,4 +1,13 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { UndoRedoService } from './undo-redo.service';
+import { 
+  AddNodeCommand, 
+  DeleteNodeCommand, 
+  UpdateNodeCommand,
+  MoveNodeCommand,
+  AddConnectionCommand, 
+  DeleteConnectionCommand 
+} from '../commands/workflow.commands';
 
 export interface WorkflowNode {
   id: string;
@@ -29,6 +38,8 @@ export interface Workflow {
   providedIn: 'root'
 })
 export class WorkflowService {
+  private readonly undoRedoService = inject(UndoRedoService);
+
   // Core workflow signals
   private _currentWorkflow = signal<Workflow>({
     id: 'new',
@@ -57,6 +68,10 @@ export class WorkflowService {
   isSaving = this._isSaving.asReadonly();
   executionResults = this._executionResults.asReadonly();
 
+  // Undo/Redo signals
+  canUndo = this.undoRedoService.canUndo;
+  canRedo = this.undoRedoService.canRedo;
+
   constructor() {
     // Initialize with empty workflow
   }
@@ -72,6 +87,7 @@ export class WorkflowService {
 
   loadWorkflow(workflow: Workflow): void {
     this._currentWorkflow.set(workflow);
+    this.clearHistory(); // Clear undo/redo history when loading new workflow
   }
 
   createNewWorkflow(): void {
@@ -83,6 +99,7 @@ export class WorkflowService {
       settings: {}
     });
     this._selectedNodeId.set(null);
+    this.clearHistory(); // Clear undo/redo history when creating new workflow
   }
 
   // Node management
@@ -96,38 +113,52 @@ export class WorkflowService {
       connections: { input: [], output: [] }
     };
 
-    this._currentWorkflow.update(workflow => ({
-      ...workflow,
-      nodes: [...workflow.nodes, newNode]
-    }));
-
+    const command = new AddNodeCommand(this, { node: newNode });
+    this.undoRedoService.executeCommand(command);
     this.saveWorkflow();
     return newNode;
   }
 
   updateNode(nodeId: string, updates: Partial<WorkflowNode>): void {
-    this._currentWorkflow.update(workflow => ({
-      ...workflow,
-      nodes: workflow.nodes.map(node =>
-        node.id === nodeId ? { ...node, ...updates } : node
-      )
-    }));
+    const currentNode = this._currentWorkflow().nodes.find(n => n.id === nodeId);
+    if (!currentNode) return;
+
+    // For position updates (move operations), use MoveNodeCommand
+    if (updates.position && Object.keys(updates).length === 1) {
+      const command = new MoveNodeCommand(this, {
+        nodeId,
+        oldPosition: currentNode.position,
+        newPosition: updates.position
+      });
+      this.undoRedoService.executeCommand(command);
+    } else {
+      // For other updates, use UpdateNodeCommand
+      const command = new UpdateNodeCommand(this, {
+        nodeId,
+        oldData: { ...currentNode },
+        newData: updates
+      });
+      this.undoRedoService.executeCommand(command);
+    }
+    
     this.saveWorkflow();
   }
 
   deleteNode(nodeId: string): void {
-    this._currentWorkflow.update(workflow => ({
-      ...workflow,
-      nodes: workflow.nodes.filter(node => node.id !== nodeId),
-      connections: workflow.connections.filter(
-        conn => conn.source !== nodeId && conn.target !== nodeId
-      )
-    }));
+    const nodeToDelete = this._currentWorkflow().nodes.find(n => n.id === nodeId);
+    if (!nodeToDelete) return;
 
-    if (this._selectedNodeId() === nodeId) {
-      this._selectedNodeId.set(null);
-    }
+    // Get all connections for this node
+    const nodeConnections = this._currentWorkflow().connections.filter(
+      conn => conn.source === nodeId || conn.target === nodeId
+    );
 
+    const command = new DeleteNodeCommand(this, {
+      node: nodeToDelete,
+      connections: nodeConnections
+    });
+    
+    this.undoRedoService.executeCommand(command);
     this.saveWorkflow();
   }
 
@@ -139,22 +170,20 @@ export class WorkflowService {
   addConnection(source: string, target: string, sourceOutput?: string, targetInput?: string): void {
     const connection = { source, target, sourceOutput, targetInput };
     
-    this._currentWorkflow.update(workflow => ({
-      ...workflow,
-      connections: [...workflow.connections, connection]
-    }));
-
+    const command = new AddConnectionCommand(this, { connection });
+    this.undoRedoService.executeCommand(command);
     this.saveWorkflow();
   }
 
   removeConnection(source: string, target: string): void {
-    this._currentWorkflow.update(workflow => ({
-      ...workflow,
-      connections: workflow.connections.filter(
-        conn => !(conn.source === source && conn.target === target)
-      )
-    }));
+    const connection = this._currentWorkflow().connections.find(
+      conn => conn.source === source && conn.target === target
+    );
+    
+    if (!connection) return;
 
+    const command = new DeleteConnectionCommand(this, { connection });
+    this.undoRedoService.executeCommand(command);
     this.saveWorkflow();
   }
 
@@ -414,5 +443,83 @@ export class WorkflowService {
     } catch (error) {
       console.error('Failed to download workflow:', error);
     }
+  }
+
+  // Direct methods for undo/redo system (no auto-save)
+  addNodeDirect(node: WorkflowNode): void {
+    this._currentWorkflow.update(workflow => ({
+      ...workflow,
+      nodes: [...workflow.nodes, node]
+    }));
+  }
+
+  updateNodeDirect(nodeId: string, updates: Partial<WorkflowNode>): void {
+    this._currentWorkflow.update(workflow => ({
+      ...workflow,
+      nodes: workflow.nodes.map(n =>
+        n.id === nodeId ? { ...n, ...updates } : n
+      )
+    }));
+  }
+
+  deleteNodeDirect(nodeId: string): void {
+    this._currentWorkflow.update(workflow => ({
+      ...workflow,
+      nodes: workflow.nodes.filter(node => node.id !== nodeId),
+      connections: workflow.connections.filter(
+        conn => conn.source !== nodeId && conn.target !== nodeId
+      )
+    }));
+
+    if (this._selectedNodeId() === nodeId) {
+      this._selectedNodeId.set(null);
+    }
+  }
+
+  addConnectionDirect(source: string, target: string, sourceOutput?: string, targetInput?: string): void {
+    const connection = { source, target, sourceOutput, targetInput };
+    
+    this._currentWorkflow.update(workflow => ({
+      ...workflow,
+      connections: [...workflow.connections, connection]
+    }));
+  }
+
+  removeConnectionDirect(source: string, target: string): void {
+    this._currentWorkflow.update(workflow => ({
+      ...workflow,
+      connections: workflow.connections.filter(
+        conn => !(conn.source === source && conn.target === target)
+      )
+    }));
+  }
+
+  // Undo/Redo operations
+  undo(): boolean {
+    const result = this.undoRedoService.undo();
+    if (result) {
+      this.saveWorkflow();
+    }
+    return result;
+  }
+
+  redo(): boolean {
+    const result = this.undoRedoService.redo();
+    if (result) {
+      this.saveWorkflow();
+    }
+    return result;
+  }
+
+  getUndoDescription(): string | null {
+    return this.undoRedoService.getUndoDescription();
+  }
+
+  getRedoDescription(): string | null {
+    return this.undoRedoService.getRedoDescription();
+  }
+
+  clearHistory(): void {
+    this.undoRedoService.clearHistory();
   }
 }

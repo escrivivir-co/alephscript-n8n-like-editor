@@ -40,7 +40,8 @@ import { WorkflowService } from '../../core/services/workflow.service';
         <mat-icon 
           [matBadge]="validationService.validationResults().totalIssues"
           [matBadgeHidden]="validationService.validationResults().totalIssues === 0"
-          matBadgeColor="warn">
+          matBadgeColor="warn"
+          aria-hidden="false">
           @if (validationService.hasErrors()) {
             error
           } @else if (validationService.hasWarnings()) {

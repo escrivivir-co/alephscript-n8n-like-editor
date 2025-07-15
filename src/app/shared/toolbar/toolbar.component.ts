@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { ThemeService } from '../../core/services/theme.service';
 import { WorkflowService } from '../../core/services/workflow.service';
@@ -21,6 +22,7 @@ import { ValidationPanelComponent } from '../validation-panel/validation-panel.c
     MatIconModule,
     MatMenuModule,
     MatDividerModule,
+    MatTooltipModule,
     ValidationPanelComponent
   ],
   templateUrl: './toolbar.component.html',
@@ -40,6 +42,10 @@ export class ToolbarComponent {
   isSaving = this.workflowService.isSaving;
   isDarkTheme = this.themeService.isDarkTheme;
   isExecuting = this.executionService.isExecuting;
+
+  // Undo/Redo signals (computed from service)
+  canUndo = this.workflowService.canUndo;
+  canRedo = this.workflowService.canRedo;
 
   updateWorkflowName(event: Event): void {
     const target = event.target as HTMLInputElement;
@@ -100,6 +106,21 @@ export class ToolbarComponent {
   createNewWorkflow(): void {
     if (confirm('Create a new workflow? Unsaved changes will be lost.')) {
       this.workflowService.createNewWorkflow();
+    }
+  }
+
+  // Undo/Redo methods
+  undo(): void {
+    const success = this.workflowService.undo();
+    if (success) {
+      console.log('Undo successful');
+    }
+  }
+
+  redo(): void {
+    const success = this.workflowService.redo();
+    if (success) {
+      console.log('Redo successful');
     }
   }
 

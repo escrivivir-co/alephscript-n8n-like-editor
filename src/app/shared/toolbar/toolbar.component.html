@@ -61,6 +61,27 @@
         <mat-icon>add</mat-icon>
         New
       </button>
+
+      <!-- Undo/Redo Controls -->
+      <div class="undo-redo-group">
+        <button 
+          mat-icon-button 
+          class="undo-btn"
+          [disabled]="!canUndo()"
+          (click)="undo()"
+          matTooltip="Undo">
+          <mat-icon>undo</mat-icon>
+        </button>
+        
+        <button 
+          mat-icon-button 
+          class="redo-btn"
+          [disabled]="!canRedo()"
+          (click)="redo()"
+          matTooltip="Redo">
+          <mat-icon>redo</mat-icon>
+        </button>
+      </div>
       
       <!-- Import/Export Menu -->
       <button mat-button [matMenuTriggerFor]="importExportMenu" class="import-export-btn">
