@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, signal, ElementRef, ViewChild, AfterViewInit, effect, PLATFORM_ID, Inject, OnDestroy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, signal, ElementRef, ViewChild, AfterViewInit, effect, PLATFORM_ID, Inject, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { WorkflowService, WorkflowNode } from '../../core/services/workflow.service';
 import { ExecutionService } from '../../core/services/execution.service';
@@ -15,6 +15,26 @@ interface ConnectionState {
   sourceType: 'input' | 'output' | null;
 }
 
+interface CanvasTransform {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+interface PanState {
+  isPanning: boolean;
+  startX: number;
+  startY: number;
+  initialPanX: number;
+  initialPanY: number;
+}
+
+interface KeyboardState {
+  isSpacePressed: boolean;
+  ctrlPressed: boolean;
+  shiftPressed: boolean;
+}
+
 @Component({
   selector: 'app-workflow-canvas',
   standalone: true,
@@ -23,11 +43,36 @@ interface ConnectionState {
   template: `
     <div class="workflow-canvas" 
          #canvasContainer
+         [class.space-pan-mode]="keyboardState().isSpacePressed"
          (drop)="onDrop($event)"
          (dragover)="onDragOver($event)"
          (mousedown)="onCanvasMouseDown($event)"
          (mousemove)="onCanvasMouseMove($event)"
-         (mouseup)="onCanvasMouseUp($event)">
+         (mouseup)="onCanvasMouseUp($event)"
+         (wheel)="onWheel($event)"
+         tabindex="0">
+      
+      <!-- Zoom Controls -->
+      <div class="zoom-controls">
+        <button class="zoom-btn" (click)="zoomIn()" title="Zoom In">
+          <span>+</span>
+        </button>
+        <div class="zoom-level">{{ (canvasTransform().zoom * 100).toFixed(0) }}%</div>
+        <button class="zoom-btn" (click)="zoomOut()" title="Zoom Out">
+          <span>−</span>
+        </button>
+        <button class="zoom-btn" (click)="resetZoom()" title="Reset Zoom">
+          <span>⌂</span>
+        </button>
+        <button class="zoom-btn" (click)="fitToContent()" title="Fit to Content">
+          <span>⊞</span>
+        </button>
+      </div>
+      
+      <!-- Transformable Canvas Content -->
+      <div class="canvas-viewport" 
+           [style.transform]="getTransformStyle()"
+           [style.transform-origin]="'0 0'">
       
       <!-- Canvas Background -->
       <div class="canvas-background">
@@ -142,8 +187,8 @@ interface ConnectionState {
               </div>
             </div>
           </div>
-        </div>
-      }
+        </div>        }
+      </div>
     </div>
   `,
   styles: [`
@@ -154,6 +199,75 @@ interface ConnectionState {
       background-color: var(--n8n-bg-canvas);
       overflow: hidden;
       cursor: grab;
+      
+      &:active {
+        cursor: grabbing;
+      }
+
+      &.space-pan-mode {
+        cursor: move !important;
+        
+        * {
+          cursor: move !important;
+        }
+      }
+    }
+
+    .canvas-viewport {
+      position: relative;
+      width: 2000px;
+      height: 2000px;
+      transition: transform 0.1s ease-out;
+    }
+
+    .zoom-controls {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: var(--n8n-bg-card);
+      border: 1px solid var(--n8n-border-light);
+      border-radius: 8px;
+      padding: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .zoom-btn {
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: var(--n8n-bg-primary);
+      color: var(--n8n-text-primary);
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 600;
+      transition: all 0.2s ease;
+
+      &:hover {
+        background: var(--n8n-primary);
+        color: white;
+        transform: scale(1.05);
+      }
+
+      &:active {
+        transform: scale(0.95);
+      }
+    }
+
+    .zoom-level {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--n8n-text-secondary);
+      padding: 4px 2px;
+      min-width: 32px;
     }
 
     .canvas-background {
@@ -437,6 +551,15 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
   dragState = signal<DragState>({ isDragging: false, nodeId: null, offset: { x: 0, y: 0 } });
   connectionState = signal<ConnectionState>({ isConnecting: false, sourceNodeId: null, sourceType: null });
   mousePosition = signal<{ x: number; y: number } | null>(null);
+  
+  // Zoom and Pan state
+  canvasTransform = signal<CanvasTransform>({ zoom: 1, panX: 0, panY: 0 });
+  panState = signal<PanState>({ isPanning: false, startX: 0, startY: 0, initialPanX: 0, initialPanY: 0 });
+  
+  // Zoom constants
+  private readonly MIN_ZOOM = 0.1;
+  private readonly MAX_ZOOM = 3;
+  private readonly ZOOM_STEP = 0.1;
 
   private documentMouseMoveListener?: (event: MouseEvent) => void;
   private documentMouseUpListener?: (event: MouseEvent) => void;
@@ -487,10 +610,15 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
     if (data) {
       const nodeData = JSON.parse(data);
       const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+      const transform = this.canvasTransform();
+      
+      // Convert screen coordinates to canvas coordinates
+      const canvasX = (event.clientX - rect.left - transform.panX) / transform.zoom;
+      const canvasY = (event.clientY - rect.top - transform.panY) / transform.zoom;
       
       const position = {
-        x: event.clientX - rect.left - 80,
-        y: event.clientY - rect.top - 40
+        x: canvasX - 80,
+        y: canvasY - 40
       };
 
       // Use the service's addNode method
@@ -533,12 +661,18 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
     
     if (event.button === 0) { // Left click only
       const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+      const transform = this.canvasTransform();
+      
+      // Convert screen coordinates to canvas coordinates
+      const canvasX = (event.clientX - rect.left - transform.panX) / transform.zoom;
+      const canvasY = (event.clientY - rect.top - transform.panY) / transform.zoom;
+      
       this.dragState.set({
         isDragging: true,
         nodeId: node.id,
         offset: {
-          x: event.clientX - rect.left - node.position.x,
-          y: event.clientY - rect.top - node.position.y
+          x: canvasX - node.position.x,
+          y: canvasY - node.position.y
         }
       });
     }
@@ -548,6 +682,21 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
     // Deselect node when clicking on canvas
     if (event.target === this.canvasContainer.nativeElement) {
       this.workflowService.selectNode(null);
+      
+      // Start panning on middle mouse, space+left click, or shift+left click
+      if (event.button === 1 || 
+          (event.button === 0 && event.shiftKey) ||
+          (event.button === 0 && this.keyboardState().isSpacePressed)) {
+        event.preventDefault();
+        const transform = this.canvasTransform();
+        this.panState.set({
+          isPanning: true,
+          startX: event.clientX,
+          startY: event.clientY,
+          initialPanX: transform.panX,
+          initialPanY: transform.panY
+        });
+      }
     }
   }
 
@@ -557,20 +706,51 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top
     });
+    
+    // Handle panning
+    const panState = this.panState();
+    if (panState.isPanning) {
+      const deltaX = event.clientX - panState.startX;
+      const deltaY = event.clientY - panState.startY;
+      
+      const transform = this.canvasTransform();
+      this.canvasTransform.set({
+        ...transform,
+        panX: panState.initialPanX + deltaX,
+        panY: panState.initialPanY + deltaY
+      });
+    }
   }
 
   onCanvasMouseUp(event: MouseEvent) {
     // Handle canvas mouse up events
+    const panState = this.panState();
+    if (panState.isPanning) {
+      this.panState.set({
+        isPanning: false,
+        startX: 0,
+        startY: 0,
+        initialPanX: 0,
+        initialPanY: 0
+      });
+    }
   }
 
   onDocumentMouseMove(event: MouseEvent) {
     const drag = this.dragState();
     if (drag.isDragging && drag.nodeId) {
       const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+      const transform = this.canvasTransform();
+      
+      // Convert screen coordinates to canvas coordinates considering zoom and pan
+      const canvasX = (event.clientX - rect.left - transform.panX) / transform.zoom;
+      const canvasY = (event.clientY - rect.top - transform.panY) / transform.zoom;
+      
       const newPosition = {
-        x: event.clientX - rect.left - drag.offset.x,
-        y: event.clientY - rect.top - drag.offset.y
+        x: canvasX - drag.offset.x,
+        y: canvasY - drag.offset.y
       };
+      
       // Use updateNode to change position
       this.workflowService.updateNode(drag.nodeId, { position: newPosition });
     }
@@ -704,5 +884,197 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
       x: targetNode.position.x,
       y: targetNode.position.y + 50
     };
+  }
+
+  // Zoom and Pan Methods
+  getTransformStyle(): string {
+    const transform = this.canvasTransform();
+    return `translate(${transform.panX}px, ${transform.panY}px) scale(${transform.zoom})`;
+  }
+
+  onWheel(event: WheelEvent): void {
+    event.preventDefault();
+    
+    if (event.ctrlKey || event.metaKey) {
+      // Zoom with Ctrl+Wheel
+      const delta = -event.deltaY * 0.001;
+      const newZoom = this.clampZoom(this.canvasTransform().zoom + delta);
+      
+      // Zoom towards mouse position
+      const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+      const mouseX = event.clientX - rect.left;
+      const mouseY = event.clientY - rect.top;
+      
+      this.zoomToPoint(newZoom, mouseX, mouseY);
+    } else {
+      // Pan with regular wheel
+      const transform = this.canvasTransform();
+      this.canvasTransform.set({
+        ...transform,
+        panX: transform.panX - event.deltaX,
+        panY: transform.panY - event.deltaY
+      });
+    }
+  }
+
+  zoomIn(): void {
+    const newZoom = this.clampZoom(this.canvasTransform().zoom + this.ZOOM_STEP);
+    this.zoomToCenter(newZoom);
+  }
+
+  zoomOut(): void {
+    const newZoom = this.clampZoom(this.canvasTransform().zoom - this.ZOOM_STEP);
+    this.zoomToCenter(newZoom);
+  }
+
+  resetZoom(): void {
+    this.canvasTransform.set({ zoom: 1, panX: 0, panY: 0 });
+  }
+
+  fitToContent(): void {
+    const nodes = this.workflowService.workflowNodes();
+    if (nodes.length === 0) {
+      this.resetZoom();
+      return;
+    }
+
+    // Calculate bounding box of all nodes
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    
+    nodes.forEach(node => {
+      minX = Math.min(minX, node.position.x);
+      minY = Math.min(minY, node.position.y);
+      maxX = Math.max(maxX, node.position.x + 160); // node width
+      maxY = Math.max(maxY, node.position.y + 80);  // node height
+    });
+
+    const contentWidth = maxX - minX;
+    const contentHeight = maxY - minY;
+    const containerRect = this.canvasContainer.nativeElement.getBoundingClientRect();
+    
+    const padding = 100;
+    const scaleX = (containerRect.width - padding) / contentWidth;
+    const scaleY = (containerRect.height - padding) / contentHeight;
+    const zoom = this.clampZoom(Math.min(scaleX, scaleY));
+    
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    
+    const panX = containerRect.width / 2 - centerX * zoom;
+    const panY = containerRect.height / 2 - centerY * zoom;
+    
+    this.canvasTransform.set({ zoom, panX, panY });
+  }
+
+  private clampZoom(zoom: number): number {
+    return Math.max(this.MIN_ZOOM, Math.min(this.MAX_ZOOM, zoom));
+  }
+
+  private zoomToPoint(newZoom: number, mouseX: number, mouseY: number): void {
+    const transform = this.canvasTransform();
+    const oldZoom = transform.zoom;
+    
+    const factor = newZoom / oldZoom;
+    const newPanX = mouseX - (mouseX - transform.panX) * factor;
+    const newPanY = mouseY - (mouseY - transform.panY) * factor;
+    
+    this.canvasTransform.set({
+      zoom: newZoom,
+      panX: newPanX,
+      panY: newPanY
+    });
+  }
+
+  private zoomToCenter(newZoom: number): void {
+    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    this.zoomToPoint(newZoom, centerX, centerY);
+  }
+
+  // Keyboard shortcuts
+  // Keyboard shortcuts
+  keyboardState = signal<KeyboardState>({
+    isSpacePressed: false,
+    ctrlPressed: false,
+    shiftPressed: false
+  });
+
+  @HostListener('document:keydown', ['$event'])
+  handleKeyboardDown(event: KeyboardEvent) {
+    // Update keyboard state
+    if (event.key === 'Control' || event.key === 'Meta') {
+      this.keyboardState.set({ ...this.keyboardState(), ctrlPressed: true });
+    }
+    if (event.key === 'Shift') {
+      this.keyboardState.set({ ...this.keyboardState(), shiftPressed: true });
+    }
+    
+    // Handle specific shortcuts
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      this.deleteSelectedNode();
+    }
+    
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.workflowService.selectNode(null);
+    }
+    
+    if (event.key === ' ') {
+      event.preventDefault();
+      this.keyboardState.set({ ...this.keyboardState(), isSpacePressed: true });
+    }
+    
+    // Ctrl+S for save
+    if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+      event.preventDefault();
+      this.saveWorkflow();
+    }
+    
+    // Ctrl+Z for undo (placeholder)
+    if ((event.ctrlKey || event.metaKey) && event.key === 'z' && !event.shiftKey) {
+      event.preventDefault();
+      // TODO: Implement undo
+      console.log('Undo triggered');
+    }
+    
+    // Ctrl+Shift+Z or Ctrl+Y for redo (placeholder)
+    if (((event.ctrlKey || event.metaKey) && event.key === 'z' && event.shiftKey) || 
+        ((event.ctrlKey || event.metaKey) && event.key === 'y')) {
+      event.preventDefault();
+      // TODO: Implement redo
+      console.log('Redo triggered');
+    }
+  }
+
+  @HostListener('document:keyup', ['$event'])
+  handleKeyboardUp(event: KeyboardEvent) {
+    if (event.key === 'Control' || event.key === 'Meta') {
+      this.keyboardState.set({ ...this.keyboardState(), ctrlPressed: false });
+    }
+    if (event.key === 'Shift') {
+      this.keyboardState.set({ ...this.keyboardState(), shiftPressed: false });
+    }
+    if (event.key === ' ') {
+      this.keyboardState.set({ ...this.keyboardState(), isSpacePressed: false });
+    }
+  }
+
+  private deleteSelectedNode(): void {
+    const selectedNodeId = this.workflowService.selectedNodeId();
+    if (selectedNodeId) {
+      const selectedNode = this.workflowService.selectedNode();
+      if (selectedNode && confirm(`Are you sure you want to delete "${selectedNode.name}"?`)) {
+        this.workflowService.deleteNode(selectedNodeId);
+      }
+    }
+  }
+
+  private saveWorkflow(): void {
+    // This will be handled by the workflow service's auto-save
+    // but we can add visual feedback here
+    console.log('Workflow saved');
+    // TODO: Add toast notification
   }
 }

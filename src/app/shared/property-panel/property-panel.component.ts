@@ -512,9 +512,10 @@ export class PropertyPanelComponent {
   deleteNode(): void {
     const selected = this.selectedNode();
     if (selected) {
-      // this.workflowService.removeNode(selected.id);
-      // For now, just close the panel - we can implement node deletion later
-      this.workflowService.selectNode(null);
+      // Confirm deletion
+      if (confirm(`Are you sure you want to delete "${selected.name}"?`)) {
+        this.workflowService.deleteNode(selected.id);
+      }
     }
   }
 

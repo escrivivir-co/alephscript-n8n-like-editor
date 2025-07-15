@@ -62,6 +62,36 @@
         New
       </button>
       
+      <!-- Import/Export Menu -->
+      <button mat-button [matMenuTriggerFor]="importExportMenu" class="import-export-btn">
+        <mat-icon>import_export</mat-icon>
+        Import/Export
+      </button>
+      
+      <mat-menu #importExportMenu="matMenu">
+        <button mat-menu-item (click)="exportCurrentWorkflow()">
+          <mat-icon>download</mat-icon>
+          Export Current Workflow
+        </button>
+        <button mat-menu-item (click)="triggerImportWorkflow()">
+          <mat-icon>upload</mat-icon>
+          Import Workflow
+        </button>
+        <mat-divider></mat-divider>
+        <button mat-menu-item (click)="exportAllWorkflows()">
+          <mat-icon>archive</mat-icon>
+          Export All Workflows
+        </button>
+      </mat-menu>
+      
+      <!-- Hidden file input for import -->
+      <input 
+        #fileInput 
+        type="file" 
+        accept=".json" 
+        style="display: none;" 
+        (change)="onFileSelected($event)">
+      
       <!-- Execution Controls -->
       <button 
         mat-raised-button 

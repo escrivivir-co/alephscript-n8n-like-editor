@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, ViewChild, ElementRef } from '@angular/core';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -26,6 +26,8 @@ import { ExecutionsModalComponent } from '../executions-modal/executions-modal.c
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ToolbarComponent {
+  @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+  
   private themeService = inject(ThemeService);
   private workflowService = inject(WorkflowService);
   private executionService = inject(ExecutionService);
@@ -96,6 +98,84 @@ export class ToolbarComponent {
   createNewWorkflow(): void {
     if (confirm('Create a new workflow? Unsaved changes will be lost.')) {
       this.workflowService.createNewWorkflow();
+    }
+  }
+
+  // Import/Export methods
+  exportCurrentWorkflow(): void {
+    try {
+      this.workflowService.downloadWorkflow();
+    } catch (error) {
+      console.error('Failed to export workflow:', error);
+      // TODO: Show error toast notification
+    }
+  }
+
+  triggerImportWorkflow(): void {
+    this.fileInput.nativeElement.click();
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const jsonData = e.target?.result as string;
+          const importedWorkflow = this.workflowService.importWorkflow(jsonData);
+          
+          // Load the imported workflow
+          this.workflowService.loadWorkflow(importedWorkflow);
+          
+          console.log('Workflow imported successfully:', importedWorkflow.name);
+          // TODO: Show success toast notification
+        } catch (error) {
+          console.error('Failed to import workflow:', error);
+          // TODO: Show error toast notification
+        }
+      };
+      reader.readAsText(file);
+    }
+    
+    // Reset the input
+    input.value = '';
+  }
+
+  exportAllWorkflows(): void {
+    try {
+      const allWorkflows = this.workflowService.getSavedWorkflows();
+      
+      if (allWorkflows.length === 0) {
+        console.log('No workflows to export');
+        // TODO: Show info toast notification
+        return;
+      }
+
+      const exportData = {
+        workflows: allWorkflows,
+        exportedAt: new Date().toISOString(),
+        version: '1.0.0',
+        total: allWorkflows.length
+      };
+
+      const jsonData = JSON.stringify(exportData, null, 2);
+      const blob = new Blob([jsonData], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `n8n_workflows_export_${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      console.log(`Exported ${allWorkflows.length} workflows`);
+      // TODO: Show success toast notification
+    } catch (error) {
+      console.error('Failed to export all workflows:', error);
+      // TODO: Show error toast notification
     }
   }
 }

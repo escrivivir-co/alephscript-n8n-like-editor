@@ -339,4 +339,80 @@ export class WorkflowService {
     }
     return null;
   }
+
+  // Import/Export functionality
+  exportWorkflow(workflowId?: string): string {
+    const workflow = workflowId 
+      ? this.getSavedWorkflows().find(w => w.id === workflowId)
+      : this._currentWorkflow();
+    
+    if (!workflow) {
+      throw new Error('Workflow not found');
+    }
+
+    const exportData = {
+      ...workflow,
+      exportedAt: new Date().toISOString(),
+      version: '1.0.0'
+    };
+
+    return JSON.stringify(exportData, null, 2);
+  }
+
+  importWorkflow(jsonData: string): Workflow {
+    try {
+      const importedData = JSON.parse(jsonData);
+      
+      // Validate basic structure
+      if (!importedData.name || !Array.isArray(importedData.nodes) || !Array.isArray(importedData.connections)) {
+        throw new Error('Invalid workflow format');
+      }
+
+      const workflow: Workflow = {
+        id: this.generateId(),
+        name: `${importedData.name} (Imported)`,
+        nodes: importedData.nodes.map((node: any) => ({
+          ...node,
+          id: this.generateId() // Generate new IDs to avoid conflicts
+        })),
+        connections: importedData.connections || [],
+        settings: importedData.settings || {}
+      };
+
+      // Save the imported workflow
+      const savedWorkflows = this.getSavedWorkflows();
+      savedWorkflows.push(workflow);
+      
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('n8n-workflows', JSON.stringify(savedWorkflows));
+      }
+
+      return workflow;
+    } catch (error) {
+      throw new Error('Failed to import workflow: Invalid JSON format');
+    }
+  }
+
+  downloadWorkflow(workflowId?: string): void {
+    try {
+      const jsonData = this.exportWorkflow(workflowId);
+      const workflow = workflowId 
+        ? this.getSavedWorkflows().find(w => w.id === workflowId)
+        : this._currentWorkflow();
+      
+      if (!workflow) return;
+
+      const blob = new Blob([jsonData], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${workflow.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Failed to download workflow:', error);
+    }
+  }
 }
