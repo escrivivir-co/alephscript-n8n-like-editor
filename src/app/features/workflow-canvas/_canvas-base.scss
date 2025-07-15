@@ -1,0 +1,28 @@
+// Canvas base styles
+.workflow-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: var(--n8n-bg-canvas);
+  overflow: hidden;
+  cursor: grab;
+  
+  &:active {
+    cursor: grabbing;
+  }
+
+  &.space-pan-mode {
+    cursor: move !important;
+    
+    * {
+      cursor: move !important;
+    }
+  }
+}
+
+.canvas-viewport {
+  position: relative;
+  width: 2000px;
+  height: 2000px;
+  transition: transform 0.1s ease-out;
+}

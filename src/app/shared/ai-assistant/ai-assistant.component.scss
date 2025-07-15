@@ -1,0 +1,38 @@
+@import '../../../styles/mixins';
+@import 'ai-assistant-base';
+@import 'ai-assistant-suggestions';
+
+// Optimized generation section
+.generation-section {
+  .generation-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--n8n-spacing-sm);
+
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--n8n-spacing-sm);
+    }
+  }
+
+  .generation-result {
+    @include card-base;
+    margin-top: var(--n8n-spacing-sm);
+
+    .result-header {
+      @include flex-between;
+      margin-bottom: var(--n8n-spacing-sm);
+    }
+  }
+}
+
+// Optimized states
+.loading-state,
+.empty-state {
+  @include flex-center;
+  flex-direction: column;
+  gap: var(--n8n-spacing-sm);
+  padding: var(--n8n-spacing-lg);
+  font-size: 13px;
+}

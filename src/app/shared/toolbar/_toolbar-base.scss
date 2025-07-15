@@ -1,0 +1,18 @@
+// Base toolbar styles
+@mixin toolbar-base {
+  height: 60px;
+  padding: 0 var(--n8n-spacing-md);
+  background-color: var(--n8n-bg-sidebar);
+  border-bottom: 1px solid var(--n8n-border-light);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  z-index: var(--n8n-z-toolbar);
+}
+
+@mixin toolbar-section {
+  display: flex;
+  align-items: center;
+  gap: var(--n8n-spacing-lg);
+}

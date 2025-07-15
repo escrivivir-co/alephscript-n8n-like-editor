@@ -84,20 +84,20 @@ import { MCPServer, MCPServerProtocol } from '../../core/types/mcp.types';
                   } @else {
                     @for (server of servers(); track server.id) {
                       <mat-card class="server-card" 
-                                [class.connected]="serverStatuses()[server.id]?.connected"
-                                [class.error]="serverStatuses()[server.id]?.error">
+                                [class.connected]="getServerStatusObject(server.id).connected"
+                                [class.error]="getServerStatusObject(server.id).error">
                         <mat-card-header>
                           <div mat-card-avatar 
                                class="server-avatar"
-                               [class.connected]="serverStatuses()[server.id]?.connected"
-                               [class.error]="serverStatuses()[server.id]?.error">
+                               [class.connected]="getServerStatusObject(server.id).connected"
+                               [class.error]="getServerStatusObject(server.id).error">
                             <mat-icon>{{ getServerIcon(server.protocol) }}</mat-icon>
                           </div>
                           <mat-card-title>{{ server.name }}</mat-card-title>
                           <mat-card-subtitle>{{ server.url }}</mat-card-subtitle>
                           
                           <div class="server-actions">
-                            @if (serverStatuses()[server.id]?.connected) {
+                            @if (getServerStatusObject(server.id).connected) {
                               <button mat-icon-button 
                                       color="warn"
                                       matTooltip="Disconnect"
@@ -108,9 +108,9 @@ import { MCPServer, MCPServerProtocol } from '../../core/types/mcp.types';
                               <button mat-icon-button 
                                       color="primary"
                                       matTooltip="Connect"
-                                      [disabled]="serverStatuses()[server.id]?.connecting"
+                                      [disabled]="getServerStatusObject(server.id).connecting"
                                       (click)="connectServer(server.id)">
-                                @if (serverStatuses()[server.id]?.connecting) {
+                                @if (getServerStatusObject(server.id).connecting) {
                                   <mat-spinner diameter="20"></mat-spinner>
                                 } @else {
                                   <mat-icon>link</mat-icon>
@@ -142,12 +142,12 @@ import { MCPServer, MCPServerProtocol } from '../../core/types/mcp.types';
                             <div class="detail-item">
                               <span class="label">Status:</span>
                               <span class="value" 
-                                    [class.connected]="serverStatuses()[server.id]?.connected"
-                                    [class.error]="serverStatuses()[server.id]?.error">
+                                    [class.connected]="getServerStatusObject(server.id).connected"
+                                    [class.error]="getServerStatusObject(server.id).error">
                                 {{ getServerStatus(server.id) }}
                               </span>
                             </div>
-                            @if (serverStatuses()[server.id]?.connected) {
+                            @if (getServerStatusObject(server.id).connected) {
                               <div class="capabilities">
                                 <div class="capability" 
                                      matTooltip="{{ getServerTools(server.id).length }} tools available">
@@ -733,5 +733,10 @@ export class MCPServersModalComponent {
 
   getServerPrompts(serverId: string): any[] {
     return this.mcpService.getServerPrompts(serverId);
+  }
+
+  // Helper method to safely get server status object
+  getServerStatusObject(serverId: string) {
+    return this.serverStatuses()[serverId] || { connected: false, error: false, connecting: false };
   }
 }

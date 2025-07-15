@@ -1,0 +1,52 @@
+// Canvas nodes styles
+.workflow-node {
+  position: absolute;
+  transform-origin: center;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  user-select: none;
+
+  &.selected {
+    z-index: 10;
+  }
+
+  &.dragging {
+    z-index: 20;
+    opacity: 0.8;
+  }
+
+  &.executing {
+    .node-content {
+      border-color: var(--n8n-warning);
+      box-shadow: 0 0 0 2px var(--n8n-warning-light);
+    }
+
+    .node-status {
+      background-color: var(--n8n-warning);
+      color: white;
+    }
+  }
+
+  &.success {
+    .node-content {
+      border-color: var(--n8n-success);
+    }
+
+    .node-status {
+      background-color: var(--n8n-success);
+      color: white;
+    }
+  }
+
+  &.error {
+    .node-content {
+      border-color: var(--n8n-error);
+      box-shadow: 0 0 0 2px var(--n8n-error-light);
+    }
+
+    .node-status {
+      background-color: var(--n8n-error);
+      color: white;
+    }
+  }
+}

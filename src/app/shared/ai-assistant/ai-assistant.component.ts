@@ -10,9 +10,11 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatDialog } from '@angular/material/dialog';
 import { FormsModule } from '@angular/forms';
 import { AIAssistantService, AISuggestion, AIAnalysis } from '../../core/services/ai-assistant.service';
-import { WorkflowService } from '../../core/services/workflow.service';
+import { WorkflowService, WorkflowNode } from '../../core/services/workflow.service';
+import { AIProviderConfigComponent } from '../ai-provider-config/ai-provider-config.component';
 
 @Component({
   selector: 'app-ai-assistant',
@@ -47,6 +49,12 @@ import { WorkflowService } from '../../core/services/workflow.service';
         </div>
         
         <div class="ai-actions">
+          <button mat-icon-button 
+                  (click)="openAIConfig()" 
+                  matTooltip="Configure AI Provider">
+            <mat-icon>settings</mat-icon>
+          </button>
+          
           <button mat-icon-button 
                   (click)="analyzeWorkflow()" 
                   [disabled]="isAnalyzing()"
@@ -88,11 +96,15 @@ import { WorkflowService } from '../../core/services/workflow.service';
                     (click)="generateFromDescription()"
                     [disabled]="!naturalLanguageInput().trim() || isGenerating()">
               @if (isGenerating()) {
-                <mat-spinner diameter="16"></mat-spinner>
-                Generating...
+                <ng-container>
+                  <mat-spinner diameter="16"></mat-spinner>
+                  Generating...
+                </ng-container>
               } @else {
-                <mat-icon>auto_awesome</mat-icon>
-                Generate Workflow
+                <ng-container>
+                  <mat-icon>auto_awesome</mat-icon>
+                  Generate Workflow
+                </ng-container>
               }
             </button>
           </div>
@@ -281,317 +293,12 @@ import { WorkflowService } from '../../core/services/workflow.service';
       }
     </div>
   `,
-  styles: [`
-    .ai-assistant-panel {
-      width: 100%;
-      background: var(--surface-color);
-      border-radius: 8px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-      overflow: hidden;
-    }
-
-    .ai-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 16px;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-    }
-
-    .ai-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      
-      h3 {
-        margin: 0;
-        font-weight: 500;
-      }
-    }
-
-    .ai-icon {
-      background: rgba(255,255,255,0.2);
-      border-radius: 50%;
-      padding: 4px;
-    }
-
-    .warning-icon {
-      color: #ffeb3b;
-      animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
-
-    .ai-actions {
-      display: flex;
-      gap: 8px;
-      
-      button {
-        color: white;
-        
-        &:hover {
-          background: rgba(255,255,255,0.1);
-        }
-      }
-    }
-
-    .ai-content {
-      padding: 16px;
-      max-height: 600px;
-      overflow-y: auto;
-    }
-
-    .ai-section {
-      margin-bottom: 24px;
-      
-      &.critical {
-        border-left: 4px solid #f44336;
-        padding-left: 12px;
-        background: rgba(244, 67, 54, 0.05);
-        border-radius: 4px;
-      }
-      
-      h4 {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 0 0 12px 0;
-        color: var(--text-primary);
-        font-size: 14px;
-        font-weight: 500;
-        
-        mat-icon {
-          font-size: 18px;
-          width: 18px;
-          height: 18px;
-          
-          &.warning {
-            color: #ff9800;
-          }
-          
-          &.error {
-            color: #f44336;
-          }
-          
-          &.optimization {
-            color: #2196f3;
-          }
-        }
-      }
-    }
-
-    .full-width {
-      width: 100%;
-      margin-bottom: 12px;
-    }
-
-    .suggestion-card {
-      margin-bottom: 12px;
-      padding: 12px;
-      
-      &.critical {
-        border-left: 4px solid #f44336;
-        background: rgba(244, 67, 54, 0.05);
-      }
-      
-      &.high-confidence {
-        border-left: 4px solid #4caf50;
-      }
-    }
-
-    .suggestion-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      margin-bottom: 8px;
-    }
-
-    .suggestion-info {
-      flex: 1;
-    }
-
-    .suggestion-title {
-      font-weight: 500;
-      color: var(--text-primary);
-      display: block;
-      margin-bottom: 4px;
-    }
-
-    .suggestion-description {
-      margin: 0;
-      color: var(--text-secondary);
-      font-size: 13px;
-    }
-
-    .suggestion-preview {
-      margin-top: 8px;
-      padding: 8px;
-      background: var(--background-secondary);
-      border-radius: 4px;
-      
-      code {
-        font-size: 12px;
-        color: var(--text-primary);
-      }
-    }
-
-    .confidence-badge {
-      background: #2196f3;
-      color: white;
-      padding: 2px 6px;
-      border-radius: 12px;
-      font-size: 11px;
-      font-weight: 500;
-    }
-
-    .analysis-summary {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-
-    .analysis-item {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      
-      .label {
-        font-size: 12px;
-        color: var(--text-secondary);
-        font-weight: 500;
-      }
-      
-      .value {
-        font-size: 14px;
-        font-weight: 500;
-        color: var(--text-primary);
-        
-        &.has-issues {
-          color: #f44336;
-        }
-      }
-    }
-
-    .errors-panel, .optimizations-panel {
-      margin: 12px 0;
-      
-      .mat-expansion-panel-header {
-        padding: 0 16px;
-      }
-    }
-
-    .error-item {
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border-color);
-      
-      &:last-child {
-        border-bottom: none;
-      }
-      
-      &.error {
-        border-left: 3px solid #f44336;
-        padding-left: 12px;
-      }
-      
-      &.warning {
-        border-left: 3px solid #ff9800;
-        padding-left: 12px;
-      }
-      
-      &.critical {
-        border-left: 3px solid #d32f2f;
-        padding-left: 12px;
-        background: rgba(211, 47, 47, 0.05);
-      }
-    }
-
-    .error-header {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 4px;
-    }
-
-    .error-message {
-      font-weight: 500;
-      color: var(--text-primary);
-    }
-
-    .error-suggestion {
-      margin: 8px 0;
-      color: var(--text-secondary);
-      font-size: 13px;
-    }
-
-    .optimization-item {
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border-color);
-      
-      &:last-child {
-        border-bottom: none;
-      }
-    }
-
-    .optimization-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .optimization-info {
-      flex: 1;
-    }
-
-    .optimization-title {
-      font-weight: 500;
-      color: var(--text-primary);
-      display: block;
-      margin-bottom: 8px;
-    }
-
-    .optimization-metrics {
-      display: flex;
-      gap: 6px;
-    }
-
-    .quick-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      
-      button {
-        font-size: 12px;
-        
-        mat-icon {
-          font-size: 16px;
-          width: 16px;
-          height: 16px;
-          margin-right: 4px;
-        }
-      }
-    }
-
-    // Dark theme support
-    :host-context(.dark-theme) {
-      .ai-assistant-panel {
-        background: var(--surface-color);
-        border: 1px solid var(--border-color);
-      }
-      
-      .suggestion-card {
-        background: var(--background-secondary);
-      }
-    }
-  `]
+  styleUrl: './ai-assistant.component.scss'
 })
 export class AIAssistantComponent {
   private readonly aiAssistant = inject(AIAssistantService);
   private readonly workflowService = inject(WorkflowService);
+  private readonly dialog = inject(MatDialog);
 
   // Component state
   readonly isExpanded = signal(true);
@@ -667,6 +374,14 @@ export class AIAssistantComponent {
     this.isExpanded.update(expanded => !expanded);
   }
 
+  openAIConfig(): void {
+    this.dialog.open(AIProviderConfigComponent, {
+      width: '600px',
+      maxWidth: '90vw',
+      disableClose: false
+    });
+  }
+
   getConfidenceColor(confidence: number): 'primary' | 'accent' | 'warn' {
     if (confidence >= 0.8) return 'primary';
     if (confidence >= 0.6) return 'accent';
@@ -693,17 +408,161 @@ export class AIAssistantComponent {
 
   // Quick action methods
   async optimizeLayout(): Promise<void> {
-    // Implement auto-layout optimization
-    console.log('Optimizing layout...');
+    try {
+      const workflow = this.workflowService.currentWorkflow();
+      if (!workflow || workflow.nodes.length === 0) return;
+
+      // Auto-layout algorithm: arrange nodes in a logical flow
+      const sortedNodes = this.topologicalSort(workflow.nodes);
+      const SPACING_X = 250;
+      const SPACING_Y = 150;
+      const START_X = 100;
+      const START_Y = 100;
+
+      let currentX = START_X;
+      let currentY = START_Y;
+      let maxNodesPerRow = Math.ceil(Math.sqrt(sortedNodes.length));
+      let currentRow = 0;
+
+      sortedNodes.forEach((node, index) => {
+        if (index > 0 && index % maxNodesPerRow === 0) {
+          currentRow++;
+          currentX = START_X;
+          currentY = START_Y + (currentRow * SPACING_Y);
+        }
+
+        // Update node position
+        this.workflowService.updateNode(node.id, {
+          position: {
+            x: currentX,
+            y: currentY
+          }
+        });
+
+        currentX += SPACING_X;
+      });
+
+      console.log('Layout optimized: nodes arranged in logical flow');
+    } catch (error) {
+      console.error('Failed to optimize layout:', error);
+    }
   }
 
   async addErrorHandling(): Promise<void> {
-    // Add error handling nodes automatically
-    console.log('Adding error handling...');
+    try {
+      const workflow = this.workflowService.currentWorkflow();
+      if (!workflow) return;
+
+      // Find critical nodes that need error handling
+      const criticalNodes = workflow.nodes.filter(node => 
+        node.type === 'http' || node.type === 'email' || node.type === 'ai-node'
+      );
+
+      for (const node of criticalNodes) {
+        // Check if error handling already exists
+        const hasErrorHandling = workflow.nodes.some(n => 
+          n.name?.toLowerCase().includes('error') && 
+          this.isConnectedTo(n.id, node.id)
+        );
+
+        if (!hasErrorHandling) {
+          // Add error handling node
+          const errorNode = this.workflowService.addNode('conditional', {
+            x: node.position.x + 150,
+            y: node.position.y + 100
+          });
+
+          // Configure error handling
+          this.workflowService.updateNode(errorNode.id, {
+            name: `${node.name} Error Handler`,
+            parameters: {
+              condition: 'error',
+              type: 'error-handling'
+            }
+          });
+
+          console.log(`Added error handling for ${node.name}`);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to add error handling:', error);
+    }
   }
 
   async suggestIntegrations(): Promise<void> {
-    // Suggest relevant integrations based on workflow
-    console.log('Suggesting integrations...');
+    try {
+      const workflow = this.workflowService.currentWorkflow();
+      if (!workflow) return;
+
+      // Analyze workflow to suggest relevant integrations
+      const hasHttp = workflow.nodes.some(n => n.type === 'http');
+      const hasEmail = workflow.nodes.some(n => n.type === 'email');
+      const hasTransform = workflow.nodes.some(n => n.type === 'transform');
+
+      const suggestions: string[] = [];
+
+      if (hasHttp && !hasTransform) {
+        suggestions.push('Consider adding data transformation nodes to process API responses');
+      }
+
+      if (!hasEmail && workflow.nodes.length > 2) {
+        suggestions.push('Add email notifications for workflow completion or errors');
+      }
+
+      if (!workflow.nodes.some(n => n.type === 'webhook')) {
+        suggestions.push('Consider adding a webhook trigger for real-time events');
+      }
+
+      if (!workflow.nodes.some(n => n.type === 'scheduler')) {
+        suggestions.push('Add a scheduler for automated execution');
+      }
+
+      // Display suggestions (in a real app, this could be a modal or toast)
+      console.log('Integration suggestions:', suggestions);
+      
+      // Force re-analysis to show suggestions in the UI
+      await this.analyzeWorkflow();
+    } catch (error) {
+      console.error('Failed to suggest integrations:', error);
+    }
+  }
+
+  // Helper methods for quick actions
+  private topologicalSort(nodes: WorkflowNode[]): WorkflowNode[] {
+    const connections = this.workflowService.workflowConnections();
+    const visited = new Set<string>();
+    const result: WorkflowNode[] = [];
+    
+    const visit = (nodeId: string) => {
+      if (visited.has(nodeId)) return;
+      visited.add(nodeId);
+      
+      // Visit all dependencies first
+      const dependencies = connections
+        .filter(c => c.target === nodeId)
+        .map(c => c.source);
+      
+      dependencies.forEach(depId => visit(depId));
+      
+      const node = nodes.find(n => n.id === nodeId);
+      if (node) result.push(node);
+    };
+
+    // Start with trigger nodes
+    const triggerNodes = nodes.filter(n => n.type === 'trigger');
+    triggerNodes.forEach(node => visit(node.id));
+    
+    // Visit remaining nodes
+    nodes.forEach(node => visit(node.id));
+    
+    return result;
+  }
+
+  private isConnectedTo(fromNodeId: string, toNodeId: string): boolean {
+    const connections = this.workflowService.workflowConnections();
+    return connections.some(c => 
+      (c.source === fromNodeId && c.target === toNodeId) ||
+      (c.source === toNodeId && c.target === fromNodeId)
+    );
   }
 }

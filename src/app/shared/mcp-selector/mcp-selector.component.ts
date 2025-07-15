@@ -52,8 +52,8 @@ export interface MCPSelection {
               <div class="server-option">
                 <span class="server-name">{{ server.name }}</span>
                 <mat-icon class="server-status" 
-                         [class.connected]="serverStatuses()[server.id]?.connected || false">
-                  {{ serverStatuses()[server.id]?.connected ? 'wifi' : 'wifi_off' }}
+                         [class.connected]="getServerStatus(server.id).connected">
+                  {{ getServerStatus(server.id).connected ? 'wifi' : 'wifi_off' }}
                 </mat-icon>
               </div>
             </mat-option>
@@ -525,5 +525,10 @@ export class MCPSelectorComponent implements OnInit {
       return (item as MCPResource).mimeType || '';
     }
     return '';
+  }
+
+  // Helper method to safely get server status
+  getServerStatus(serverId: string) {
+    return this.serverStatuses()[serverId] || { connected: false, error: false, connecting: false };
   }
 }

@@ -1,0 +1,40 @@
+// Common mixins for reducing CSS duplication
+@mixin button-base {
+  border-radius: var(--n8n-radius-md);
+  transition: all 0.2s ease;
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+@mixin hover-effect {
+  &:hover {
+    background-color: var(--n8n-border-light);
+    color: var(--n8n-text-primary);
+  }
+}
+
+@mixin card-base {
+  background: var(--n8n-bg-card);
+  border: 1px solid var(--n8n-border-light);
+  border-radius: var(--n8n-radius-md);
+  padding: var(--n8n-spacing-sm);
+}
+
+@mixin flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@mixin text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

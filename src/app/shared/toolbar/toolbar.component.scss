@@ -1,23 +1,17 @@
-.n8n-toolbar {
-  height: 60px;
-  padding: 0 var(--n8n-spacing-md);
-  background-color: var(--n8n-bg-sidebar);
-  border-bottom: 1px solid var(--n8n-border-light);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-  z-index: var(--n8n-z-toolbar);
+@import '../../../styles/mixins';
+@import './toolbar-base';
+@import './toolbar-nav';
 
-  .toolbar-left {
-    display: flex;
-    align-items: center;
-    gap: var(--n8n-spacing-lg);
+.n8n-toolbar {
+  @include toolbar-base;
+
+  .toolbar-left,
+  .toolbar-right {
+    @include toolbar-section;
   }
 
   .n8n-logo {
-    display: flex;
-    align-items: center;
+    @include flex-center;
     font-weight: var(--n8n-font-weight-bold);
     color: var(--n8n-primary);
   }
@@ -27,50 +21,17 @@
     gap: var(--n8n-spacing-sm);
 
     .nav-button {
-      display: flex;
-      align-items: center;
-      gap: var(--n8n-spacing-xs);
-      padding: var(--n8n-spacing-sm) var(--n8n-spacing-md);
-      border-radius: var(--n8n-radius-md);
-      font-size: var(--n8n-font-size-sm);
-      color: var(--n8n-text-secondary);
-      transition: all 0.2s ease;
-
-      &:hover {
-        background-color: var(--n8n-border-light);
-        color: var(--n8n-text-primary);
-      }
-
-      &.active {
-        background-color: var(--n8n-primary);
-        color: var(--n8n-text-inverse);
-      }
-
-      mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-      }
+      @include nav-button;
     }
   }
 
-  .toolbar-center {
-    flex: 1;
-    display: flex;
-    justify-content: center;
-    max-width: 400px;
-    margin: 0 var(--n8n-spacing-xl);
-  }
-
-  .workflow-name {
+  .workflow-info {
     position: relative;
-    display: flex;
-    align-items: center;
-    
-    .workflow-name-input {
-      border: none;
-      background: transparent;
-      font-size: var(--n8n-font-size-lg);
+    flex: 1;
+    max-width: 300px;
+
+    .workflow-name {
+      @include text-truncate;
       font-weight: var(--n8n-font-weight-medium);
       color: var(--n8n-text-primary);
       text-align: center;
@@ -82,179 +43,39 @@
         border-radius: var(--n8n-radius-sm);
         background-color: var(--n8n-bg-card);
       }
-      
-      &::placeholder {
-        color: var(--n8n-text-muted);
-      }
     }
-    
-    .edit-icon {
-      position: absolute;
-      right: -24px;
-      font-size: 16px;
-      width: 16px;
-      height: 16px;
-      color: var(--n8n-text-muted);
-      opacity: 0;
-      transition: opacity 0.2s ease;
-    }
-    
-    &:hover .edit-icon {
-      opacity: 1;
-    }
-  }
-
-  .toolbar-right {
-    display: flex;
-    align-items: center;
   }
 
   .toolbar-actions {
-    display: flex;
-    align-items: center;
+    @include flex-center;
     gap: var(--n8n-spacing-md);
 
     .execute-btn {
+      @include button-base;
+      @include flex-center;
       background-color: var(--n8n-primary);
       color: var(--n8n-text-inverse);
       font-weight: var(--n8n-font-weight-medium);
-      border-radius: var(--n8n-radius-md);
       padding: var(--n8n-spacing-sm) var(--n8n-spacing-lg);
-
-      mat-icon {
-        margin-right: var(--n8n-spacing-xs);
-      }
 
       &:hover {
         background-color: var(--n8n-primary-dark);
       }
-
-      &:disabled {
-        background-color: var(--n8n-border-light);
-        color: var(--n8n-text-secondary);
-        cursor: not-allowed;
-      }
-
-      .executing {
-        animation: spin 1s linear infinite;
-      }
     }
 
-    .test-btn {
-      border-color: var(--n8n-border-medium);
+    .action-button {
+      @include button-base;
+      @include hover-effect;
       color: var(--n8n-text-secondary);
-      border-radius: var(--n8n-radius-md);
-      padding: var(--n8n-spacing-sm) var(--n8n-spacing-lg);
-
-      mat-icon {
-        margin-right: var(--n8n-spacing-xs);
-      }
-
-      &:hover {
-        border-color: var(--n8n-primary);
-        color: var(--n8n-primary);
-      }
-
-      &:disabled {
-        border-color: var(--n8n-border-light);
-        color: var(--n8n-text-disabled);
-        cursor: not-allowed;
-      }
-    }
-
-    // Undo/Redo button group
-    .undo-redo-group {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      border: 1px solid var(--n8n-border-light);
-      border-radius: var(--n8n-radius-md);
-      padding: 2px;
-      background-color: var(--n8n-bg-primary);
-
-      .undo-btn,
-      .redo-btn {
-        width: 32px;
-        height: 32px;
-        border-radius: var(--n8n-radius-sm);
-        color: var(--n8n-text-secondary);
-        transition: all 0.2s ease;
-
-        mat-icon {
-          font-size: 18px;
-          width: 18px;
-          height: 18px;
-        }
-
-        &:hover:not(:disabled) {
-          background-color: var(--n8n-border-light);
-          color: var(--n8n-text-primary);
-        }
-
-        &:disabled {
-          color: var(--n8n-text-disabled);
-          cursor: not-allowed;
-          opacity: 0.5;
-        }
-      }
-    }
-
-    .save-status {
-      display: flex;
-      align-items: center;
-      gap: var(--n8n-spacing-xs);
-      font-size: var(--n8n-font-size-sm);
-      color: var(--n8n-text-secondary);
-
-      .saving {
-        animation: spin 1s linear infinite;
-        color: var(--n8n-warning);
-      }
-
-      .saved {
-        color: var(--n8n-success);
-      }
+      padding: var(--n8n-spacing-sm);
     }
   }
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-// Responsive design
-@media (max-width: 1024px) {
-  .n8n-toolbar {
-    .toolbar-nav {
-      display: none;
-    }
-    
-    .toolbar-center {
-      margin: 0 var(--n8n-spacing-md);
-    }
-  }
-}
-
+// Responsive
 @media (max-width: 768px) {
   .n8n-toolbar {
-    padding: 0 var(--n8n-spacing-sm);
-    
-    .toolbar-actions {
-      gap: var(--n8n-spacing-sm);
-      
-      .execute-btn, .test-btn {
-        padding: var(--n8n-spacing-sm);
-        
-        span {
-          display: none;
-        }
-      }
-      
-      .save-status span {
-        display: none;
-      }
-    }
+    .toolbar-nav { display: none; }
+    .workflow-info { max-width: 200px; }
   }
 }

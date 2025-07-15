@@ -1,15 +1,15 @@
 import { Routes } from '@angular/router';
-import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
-import { ProjectStatusComponent } from './shared/project-status/project-status.component';
 
 export const routes: Routes = [
   {
     path: '',
-    component: MainLayoutComponent,
+    loadComponent: () => import('./layout/main-layout/main-layout.component')
+      .then(c => c.MainLayoutComponent),
   },
   {
     path: 'status',
-    component: ProjectStatusComponent,
+    loadComponent: () => import('./shared/project-status/project-status.component')
+      .then(c => c.ProjectStatusComponent),
   },
   {
     path: '**',

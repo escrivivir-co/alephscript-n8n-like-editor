@@ -1,0 +1,27 @@
+// Navigation button styles
+@mixin nav-button {
+  display: flex;
+  align-items: center;
+  gap: var(--n8n-spacing-xs);
+  padding: var(--n8n-spacing-sm) var(--n8n-spacing-md);
+  border-radius: var(--n8n-radius-md);
+  font-size: var(--n8n-font-size-sm);
+  color: var(--n8n-text-secondary);
+  transition: all 0.2s ease;
+
+  &:hover {
+    background-color: var(--n8n-border-light);
+    color: var(--n8n-text-primary);
+  }
+
+  &.active {
+    background-color: var(--n8n-primary);
+    color: var(--n8n-text-inverse);
+  }
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}

@@ -1,0 +1,130 @@
+// AI Assistant Panel Styles
+.ai-assistant-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--n8n-bg-sidebar);
+  padding: var(--n8n-spacing-md);
+  gap: var(--n8n-spacing-md);
+}
+
+.ai-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: var(--n8n-spacing-sm);
+  border-bottom: 1px solid var(--n8n-border-light);
+
+  .ai-title {
+    display: flex;
+    align-items: center;
+    gap: var(--n8n-spacing-xs);
+
+    .ai-icon {
+      color: var(--n8n-primary);
+      font-size: 20px;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--n8n-text-primary);
+    }
+
+    .warning-icon {
+      color: var(--n8n-warning);
+      font-size: 18px;
+    }
+  }
+
+  .config-button {
+    min-width: 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    color: var(--n8n-text-secondary);
+
+    &:hover {
+      background-color: var(--n8n-border-light);
+      color: var(--n8n-text-primary);
+    }
+  }
+}
+
+.ai-content {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--n8n-spacing-md);
+}
+
+.analysis-section {
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: var(--n8n-spacing-xs);
+    margin-bottom: var(--n8n-spacing-sm);
+
+    mat-icon {
+      font-size: 18px;
+      color: var(--n8n-primary);
+    }
+
+    h4 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--n8n-text-primary);
+    }
+  }
+
+  .analysis-cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--n8n-spacing-sm);
+  }
+
+  .analysis-card {
+    padding: var(--n8n-spacing-sm);
+    border-radius: var(--n8n-radius-md);
+    border: 1px solid var(--n8n-border-light);
+    background: var(--n8n-bg-card);
+
+    .card-header {
+      display: flex;
+      justify-content: between;
+      align-items: flex-start;
+      margin-bottom: var(--n8n-spacing-xs);
+
+      .severity-badge {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-weight: 500;
+
+        &.high {
+          background: var(--n8n-error-light);
+          color: var(--n8n-error-dark);
+        }
+
+        &.medium {
+          background: var(--n8n-warning-light);
+          color: var(--n8n-warning-dark);
+        }
+
+        &.low {
+          background: var(--n8n-info-light);
+          color: var(--n8n-info-dark);
+        }
+      }
+    }
+
+    .card-content {
+      font-size: 13px;
+      color: var(--n8n-text-secondary);
+      line-height: 1.4;
+    }
+  }
+}
