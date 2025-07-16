@@ -1,0 +1,310 @@
+.ai-config-dialog {
+  width: 100%;
+  max-width: 800px;
+}
+
+.dialog-content {
+  padding: 0;
+  margin: 0;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.config-tabs {
+  width: 100%;
+}
+
+.config-section {
+  padding: 24px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.section-description {
+  color: rgba(0, 0, 0, 0.6);
+  margin-bottom: 24px;
+}
+
+.status-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.status-card {
+  .mat-mdc-card-header {
+    padding-bottom: 8px;
+  }
+  
+  .mat-mdc-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+  }
+}
+
+.capability-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  
+  .capability-details {
+    font-size: 12px;
+    color: rgba(0, 0, 0, 0.6);
+  }
+}
+
+.mode-configuration {
+  h4, h5 {
+    margin: 16px 0 8px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  
+  .option-title {
+    font-weight: 500;
+  }
+  
+  .option-subtitle {
+    font-size: 12px;
+    color: rgba(0, 0, 0, 0.6);
+  }
+}
+
+.fallback-options {
+  margin: 16px 0;
+  
+  .toggle-option {
+    margin: 12px 0;
+    
+    .toggle-label {
+      span {
+        font-weight: 500;
+      }
+      
+      small {
+        display: block;
+        color: rgba(0, 0, 0, 0.6);
+        font-size: 12px;
+      }
+    }
+  }
+}
+
+.timeout-settings {
+  .timeout-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+}
+
+.effectiveness-indicator {
+  margin-top: 24px;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 8px;
+  
+  .performance-metrics {
+    display: flex;
+    gap: 24px;
+    
+    .metric {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
+  }
+}
+
+.empty-state {
+  text-align: center;
+  padding: 48px 24px;
+  color: rgba(0, 0, 0, 0.6);
+  
+  .empty-icon {
+    font-size: 48px;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 16px;
+    color: rgba(0, 0, 0, 0.4);
+  }
+  
+  h4 {
+    margin: 16px 0 8px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+}
+
+.servers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.server-card {
+  .server-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0;
+  }
+  
+  .server-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    
+    .server-details {
+      display: flex;
+      flex-direction: column;
+      
+      .server-name {
+        font-weight: 500;
+      }
+      
+      .server-url {
+        font-size: 12px;
+        color: rgba(0, 0, 0, 0.6);
+      }
+    }
+  }
+  
+  .server-actions {
+    display: flex;
+    gap: 4px;
+  }
+}
+
+.server-status-content {
+  .server-capabilities {
+    .tools-preview {
+      margin-top: 16px;
+      
+      h6 {
+        margin: 0 0 8px 0;
+        font-size: 12px;
+        color: rgba(0, 0, 0, 0.6);
+      }
+      
+      .tools-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        
+        .tool-chip {
+          font-size: 11px;
+          height: 24px;
+        }
+        
+        .more-chip {
+          font-size: 11px;
+          height: 24px;
+          background: rgba(0, 0, 0, 0.1);
+        }
+      }
+    }
+  }
+  
+  .server-disconnected {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(0, 0, 0, 0.6);
+  }
+}
+
+.provider-selection {
+  margin-bottom: 24px;
+  
+  .provider-option {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    
+    .connected-icon {
+      font-size: 16px;
+    }
+  }
+  
+  .provider-status {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+  }
+}
+
+.provider-configs {
+  .provider-config {
+    margin-bottom: 24px;
+    
+    .config-form {
+      h4 {
+        margin: 0 0 16px 0;
+        color: rgba(0, 0, 0, 0.87);
+      }
+    }
+    
+    .common-config {
+      margin-top: 24px;
+      
+      h5 {
+        margin: 0 0 16px 0;
+        color: rgba(0, 0, 0, 0.87);
+      }
+      
+      .config-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+    }
+  }
+}
+
+.fallback-config {
+  margin-top: 24px;
+  
+  h4 {
+    margin: 0 0 16px 0;
+    color: rgba(0, 0, 0, 0.87);
+  }
+}
+
+.full-width {
+  width: 100%;
+}
+
+// Responsive design
+@media (max-width: 768px) {
+  .status-cards {
+    grid-template-columns: 1fr;
+  }
+  
+  .timeout-row {
+    grid-template-columns: 1fr !important;
+  }
+  
+  .config-row {
+    grid-template-columns: 1fr !important;
+  }
+  
+  .performance-metrics {
+    flex-direction: column;
+    gap: 16px !important;
+  }
+}

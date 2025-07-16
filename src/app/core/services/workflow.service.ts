@@ -1,5 +1,9 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { UndoRedoService } from './undo-redo.service';
+import { WorkflowPersistenceService } from './workflow-persistence.service';
+import { WorkflowImportExportService } from './workflow-import-export.service';
+import { WorkflowExecutionService } from './workflow-execution.service';
+import { WorkflowUtilsService } from './workflow-utils.service';
 import { 
   AddNodeCommand, 
   DeleteNodeCommand, 
@@ -39,6 +43,10 @@ export interface Workflow {
 })
 export class WorkflowService {
   private readonly undoRedoService = inject(UndoRedoService);
+  private readonly persistenceService = inject(WorkflowPersistenceService);
+  private readonly importExportService = inject(WorkflowImportExportService);
+  private readonly executionService = inject(WorkflowExecutionService);
+  private readonly utilsService = inject(WorkflowUtilsService);
 
   // Core workflow signals
   private _currentWorkflow = signal<Workflow>({
@@ -50,9 +58,6 @@ export class WorkflowService {
   });
 
   private _selectedNodeId = signal<string | null>(null);
-  private _isExecuting = signal(false);
-  private _isSaving = signal(false);
-  private _executionResults = signal<Record<string, any>>({});
 
   // Public computed signals
   currentWorkflow = this._currentWorkflow.asReadonly();
@@ -65,9 +70,11 @@ export class WorkflowService {
     if (!nodeId) return null;
     return this._currentWorkflow().nodes.find(node => node.id === nodeId) || null;
   });
-  isExecuting = this._isExecuting.asReadonly();
-  isSaving = this._isSaving.asReadonly();
-  executionResults = this._executionResults.asReadonly();
+
+  // Delegated properties from focused services
+  isExecuting = this.executionService.isExecuting;
+  isSaving = this.persistenceService.isSaving;
+  executionResults = this.executionService.executionResults;
 
   // Undo/Redo signals
   canUndo = this.undoRedoService.canUndo;
@@ -190,61 +197,19 @@ export class WorkflowService {
 
   // Execution
   async executeWorkflow(): Promise<void> {
-    this._isExecuting.set(true);
-    
-    try {
-      // Simulate workflow execution
-      const results = await this.runWorkflowExecution();
-      this._executionResults.set(results);
-      console.log('Workflow executed successfully', results);
-    } catch (error) {
-      console.error('Workflow execution failed', error);
-    } finally {
-      this._isExecuting.set(false);
-    }
+    const workflow = this._currentWorkflow();
+    await this.executionService.executeWorkflow(workflow.nodes, workflow.connections);
+    await this.saveWorkflow();
   }
 
   async testWorkflow(): Promise<void> {
-    console.log('Testing workflow with current configuration...');
-    // Implement test logic
+    const workflow = this._currentWorkflow();
+    await this.executionService.testWorkflow(workflow.nodes, workflow.connections);
   }
 
   // Persistence
   private async saveWorkflow(): Promise<void> {
-    this._isSaving.set(true);
-    
-    try {
-      // Simulate save operation
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      // Save to localStorage for now
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('current-workflow', JSON.stringify(this._currentWorkflow()));
-      }
-      
-    } catch (error) {
-      console.error('Failed to save workflow', error);
-    } finally {
-      this._isSaving.set(false);
-    }
-  }
-
-  private async runWorkflowExecution(): Promise<Record<string, any>> {
-    // Simulate execution
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    const nodes = this._currentWorkflow().nodes;
-    const results: Record<string, any> = {};
-    
-    nodes.forEach(node => {
-      results[node.id] = {
-        success: true,
-        data: { message: `Node ${node.name} executed successfully` },
-        executedAt: new Date().toISOString()
-      };
-    });
-    
-    return results;
+    await this.persistenceService.saveWorkflow(this._currentWorkflow());
   }
 
   private generateId(): string {
@@ -257,14 +222,13 @@ export class WorkflowService {
 
     // Create a duplicate with offset position and new ID
     const duplicatedNode: WorkflowNode = {
-      ...nodeToClone,
-      id: this.generateId(),
+      ...this.utilsService.deepClone(nodeToClone),
+      id: this.utilsService.generateId(),
       name: `${nodeToClone.name} Copy`,
       position: {
         x: nodeToClone.position.x + 20, // Offset to the right
         y: nodeToClone.position.y + 20  // Offset down
       },
-      parameters: { ...nodeToClone.parameters }, // Deep copy parameters
       connections: { input: [], output: [] } // Reset connections
     };
 
@@ -279,48 +243,15 @@ export class WorkflowService {
 
   // Workflow management methods
   saveCurrentWorkflow(): void {
-    const workflow = this._currentWorkflow();
-    if (workflow.name === 'Untitled workflow') {
-      workflow.name = `Workflow ${Date.now()}`;
-    }
-    
-    const savedWorkflows = this.getSavedWorkflows();
-    const existingIndex = savedWorkflows.findIndex(w => w.id === workflow.id);
-    
-    if (existingIndex >= 0) {
-      savedWorkflows[existingIndex] = { ...workflow };
-    } else {
-      savedWorkflows.push({ ...workflow });
-    }
-    
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('n8n-workflows', JSON.stringify(savedWorkflows));
-    }
-    this._isSaving.set(true);
-    
-    // Simulate saving time
-    setTimeout(() => {
-      this._isSaving.set(false);
-    }, 1000);
+    this.persistenceService.saveCurrentWorkflow(this._currentWorkflow());
   }
 
   getSavedWorkflows(): Workflow[] {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const saved = localStorage.getItem('n8n-workflows');
-        return saved ? JSON.parse(saved) : [];
-      }
-      return [];
-    } catch (error) {
-      console.error('Error loading workflows:', error);
-      return [];
-    }
+    return this.persistenceService.getSavedWorkflows();
   }
 
   loadWorkflowById(workflowId: string): boolean {
-    const savedWorkflows = this.getSavedWorkflows();
-    const workflow = savedWorkflows.find(w => w.id === workflowId);
-    
+    const workflow = this.persistenceService.loadWorkflowById(workflowId);
     if (workflow) {
       this.loadWorkflow(workflow);
       return true;
@@ -329,121 +260,48 @@ export class WorkflowService {
   }
 
   deleteWorkflow(workflowId: string): boolean {
-    const savedWorkflows = this.getSavedWorkflows();
-    const filteredWorkflows = savedWorkflows.filter(w => w.id !== workflowId);
-    
-    if (filteredWorkflows.length !== savedWorkflows.length) {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('n8n-workflows', JSON.stringify(filteredWorkflows));
-      }
-      return true;
-    }
-    return false;
+    return this.persistenceService.deleteWorkflow(workflowId);
   }
 
   duplicateWorkflow(workflowId: string): Workflow | null {
-    const savedWorkflows = this.getSavedWorkflows();
-    const workflow = savedWorkflows.find(w => w.id === workflowId);
-    
-    if (workflow) {
-      const duplicated: Workflow = {
-        ...workflow,
-        id: this.generateId(),
-        name: `${workflow.name} Copy`,
-        nodes: workflow.nodes.map(node => ({
-          ...node,
-          id: this.generateId(),
-          position: {
-            x: node.position.x + 20,
-            y: node.position.y + 20
-          }
-        })),
-        connections: [] // Reset connections for simplicity
-      };
-      
-      savedWorkflows.push(duplicated);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('n8n-workflows', JSON.stringify(savedWorkflows));
-      }
-      return duplicated;
-    }
-    return null;
+    return this.persistenceService.duplicateWorkflow(workflowId);
   }
 
   // Import/Export functionality
   exportWorkflow(workflowId?: string): string {
     const workflow = workflowId 
-      ? this.getSavedWorkflows().find(w => w.id === workflowId)
+      ? this.persistenceService.loadWorkflowById(workflowId)
       : this._currentWorkflow();
     
     if (!workflow) {
       throw new Error('Workflow not found');
     }
 
-    const exportData = {
-      ...workflow,
-      exportedAt: new Date().toISOString(),
-      version: '1.0.0'
-    };
-
-    return JSON.stringify(exportData, null, 2);
+    return this.importExportService.exportWorkflow(workflow);
   }
 
   importWorkflow(jsonData: string): Workflow {
-    try {
-      const importedData = JSON.parse(jsonData);
-      
-      // Validate basic structure
-      if (!importedData.name || !Array.isArray(importedData.nodes) || !Array.isArray(importedData.connections)) {
-        throw new Error('Invalid workflow format');
-      }
-
-      const workflow: Workflow = {
-        id: this.generateId(),
-        name: `${importedData.name} (Imported)`,
-        nodes: importedData.nodes.map((node: any) => ({
-          ...node,
-          id: this.generateId() // Generate new IDs to avoid conflicts
-        })),
-        connections: importedData.connections || [],
-        settings: importedData.settings || {}
-      };
-
-      // Save the imported workflow
-      const savedWorkflows = this.getSavedWorkflows();
-      savedWorkflows.push(workflow);
-      
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('n8n-workflows', JSON.stringify(savedWorkflows));
-      }
-
-      return workflow;
-    } catch (error) {
-      throw new Error('Failed to import workflow: Invalid JSON format');
+    const workflow = this.importExportService.importWorkflow(jsonData);
+    
+    // Save the imported workflow
+    const savedWorkflows = this.persistenceService.getSavedWorkflows();
+    savedWorkflows.push(workflow);
+    
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('n8n-workflows', JSON.stringify(savedWorkflows));
     }
+
+    return workflow;
   }
 
   downloadWorkflow(workflowId?: string): void {
-    try {
-      const jsonData = this.exportWorkflow(workflowId);
-      const workflow = workflowId 
-        ? this.getSavedWorkflows().find(w => w.id === workflowId)
-        : this._currentWorkflow();
-      
-      if (!workflow) return;
+    const workflow = workflowId 
+      ? this.persistenceService.loadWorkflowById(workflowId)
+      : this._currentWorkflow();
+    
+    if (!workflow) return;
 
-      const blob = new Blob([jsonData], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${workflow.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('Failed to download workflow:', error);
-    }
+    this.importExportService.downloadWorkflow(workflow);
   }
 
   // Direct methods for undo/redo system (no auto-save)
