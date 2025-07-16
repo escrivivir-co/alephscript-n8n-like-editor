@@ -33,6 +33,14 @@ export interface AIAnalysis {
   optimizations: AIOptimization[];
   complexity: 'low' | 'medium' | 'high';
   estimatedExecutionTime: number;
+  metadata?: {
+    source?: 'mcp' | 'direct' | 'local' | 'fallback';
+    isReal?: boolean;
+    toolUsed?: string;
+    serverId?: string;
+    timestamp?: Date;
+    fallbackUsed?: boolean;
+  };
 }
 
 export interface AIError {
@@ -60,6 +68,15 @@ export interface AIWorkflowGeneration {
   confidence: number;
 }
 
+export interface AIAssistantConfig {
+  preferMCP: boolean;
+  fallbackToAI: boolean;
+  fallbackToMCP: boolean;
+  directAIProvider: string;
+  mcpTimeout: number;
+  directAITimeout: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -68,6 +85,16 @@ export class AIAssistantService {
   private readonly mcpService = inject(MCPService);
   private readonly aiNodeService = inject(AINodeService);
   private readonly aiProvider = inject(AIProviderService);
+
+  // Configuration signals for dual-mode AI
+  private readonly _config = signal<AIAssistantConfig>({
+    preferMCP: true,
+    fallbackToAI: true,
+    fallbackToMCP: true,
+    directAIProvider: 'openai',
+    mcpTimeout: 10000,
+    directAITimeout: 15000
+  });
 
   // Signals for AI state
   private readonly _isAnalyzing = signal(false);
@@ -80,6 +107,18 @@ export class AIAssistantService {
   readonly currentAnalysis = this._currentAnalysis.asReadonly();
   readonly suggestions = this._suggestions.asReadonly();
   readonly isGenerating = this._isGenerating.asReadonly();
+  readonly config = this._config.asReadonly();
+
+  // Computed signals for MCP capabilities
+  readonly hasMCPCapabilities = computed(() => {
+    const connectedServers = this.mcpService.connectedServers();
+    return connectedServers.length > 0;
+  });
+
+  readonly hasDirectAICapabilities = computed(() => {
+    // Always true if AI provider service is available
+    return true;
+  });
 
   // High-priority suggestions (errors and critical optimizations)
   readonly criticalSuggestions = computed(() => 
@@ -95,7 +134,7 @@ export class AIAssistantService {
   );
 
   /**
-   * Analyze current workflow and generate suggestions using AI
+   * Analyze current workflow and generate suggestions using dual-mode AI (MCP + Direct AI)
    */
   async analyzeWorkflow(workflowId?: string): Promise<AIAnalysis> {
     this._isAnalyzing.set(true);
@@ -106,78 +145,49 @@ export class AIAssistantService {
         throw new Error('No active workflow to analyze');
       }
 
-      // Prepare workflow context for AI analysis
+      // Prepare workflow context for analysis
       const workflowContext = this.serializeWorkflowForAI(currentWorkflow);
+      const config = this._config();
       
-      const analysisPrompt = `
-You are an expert workflow automation analyst. Analyze the following n8n-style workflow and provide detailed insights.
-
-Workflow Context:
-${workflowContext}
-
-Please analyze this workflow and provide:
-1. Potential errors or issues (with severity: critical, error, warning)
-2. Optimization suggestions (with impact: high, medium, low and effort: low, medium, high)
-3. Next node suggestions based on current flow
-4. Overall complexity assessment (low, medium, high)
-5. Estimated execution time in seconds
-
-Respond in JSON format with this structure:
-{
-  "errors": [
-    {"id": "unique-id", "nodeId": "node-id", "severity": "error", "message": "description", "suggestion": "how to fix"}
-  ],
-  "optimizations": [
-    {"id": "unique-id", "type": "performance", "description": "optimization description", "impact": "high", "effort": "low"}
-  ],
-  "suggestions": [
-    {"id": "unique-id", "type": "next-node", "title": "suggestion title", "description": "description", "nodeType": "suggested-node-type", "confidence": 0.8}
-  ],
-  "complexity": "medium",
-  "estimatedExecutionTime": 15
-}
-`;
-
-      const aiRequest: AIRequest = {
-        prompt: analysisPrompt,
-        systemPrompt: 'You are an expert workflow automation specialist who analyzes n8n workflows for optimization opportunities, potential errors, and suggests improvements.',
-        maxTokens: 2000,
-        temperature: 0.3
-      };
-
-      // Get AI analysis
-      const aiResponse = await this.aiProvider.generateCompletion(aiRequest);
-      const aiAnalysis = this.parseAIAnalysisResponse(aiResponse.content);
+      // Try MCP first if preferred and available
+      if (config.preferMCP && this.hasMCPCapabilities()) {
+        try {
+          const mcpAnalysis = await this.analyzeWithMCP(workflowContext);
+          if (mcpAnalysis) {
+            this._currentAnalysis.set(mcpAnalysis);
+            this._suggestions.set(mcpAnalysis.suggestions);
+            return mcpAnalysis;
+          }
+        } catch (mcpError) {
+          console.warn('MCP analysis failed:', mcpError);
+          if (!config.fallbackToAI) {
+            throw mcpError;
+          }
+        }
+      }
       
-      const analysis: AIAnalysis = {
-        workflowId: currentWorkflow.id,
-        timestamp: new Date(),
-        suggestions: aiAnalysis.suggestions || [],
-        errors: aiAnalysis.errors || [],
-        optimizations: aiAnalysis.optimizations || [],
-        complexity: aiAnalysis.complexity || this.calculateComplexity(currentWorkflow.nodes),
-        estimatedExecutionTime: aiAnalysis.estimatedExecutionTime || this.estimateExecutionTime(currentWorkflow.nodes)
-      };
-
-      // Add auto-fix functions to errors
-      analysis.errors = analysis.errors.map(error => ({
-        ...error,
-        autoFix: this.createAutoFixFunction(error)
-      }));
-
-      // Add apply functions to optimizations
-      analysis.optimizations = analysis.optimizations.map(optimization => ({
-        ...optimization,
-        apply: this.createOptimizationFunction(optimization)
-      }));
-
-      this._currentAnalysis.set(analysis);
-      this._suggestions.set(analysis.suggestions);
-
-      return analysis;
+      // Try Direct AI if MCP failed or not preferred
+      if (this.hasDirectAICapabilities()) {
+        try {
+          const directAnalysis = await this.analyzeWithDirectAI(workflowContext);
+          if (directAnalysis) {
+            this._currentAnalysis.set(directAnalysis);
+            this._suggestions.set(directAnalysis.suggestions);
+            return directAnalysis;
+          }
+        } catch (aiError) {
+          console.warn('Direct AI analysis failed:', aiError);
+          if (!config.fallbackToMCP && this.hasMCPCapabilities()) {
+            throw aiError;
+          }
+        }
+      }
+      
+      // Final fallback to local analysis
+      return this.generateFallbackAnalysis();
+      
     } catch (error) {
-      console.error('AI Analysis failed:', error);
-      // Fallback to simulated analysis if AI fails
+      console.error('All AI analysis methods failed:', error);
       return this.generateFallbackAnalysis();
     } finally {
       this._isAnalyzing.set(false);
@@ -185,7 +195,7 @@ Respond in JSON format with this structure:
   }
 
   /**
-   * Generate next node suggestions based on current context
+   * Generate next node suggestions based on current context using dual-mode AI
    */
   async suggestNextNode(fromNodeId: string, position: { x: number; y: number }): Promise<AISuggestion[]> {
     const currentWorkflow = this.workflowService.currentWorkflow();
@@ -194,12 +204,37 @@ Respond in JSON format with this structure:
     const fromNode = currentWorkflow.nodes.find(n => n.id === fromNodeId);
     if (!fromNode) return [];
 
-    const suggestions: AISuggestion[] = [];
-
-    // Rule-based suggestions based on node type
-    const contextualSuggestions = this.getContextualSuggestions(fromNode, currentWorkflow.nodes);
+    const config = this._config();
     
-    // AI-powered suggestions (simulated for now, could integrate with real AI API)
+    // Try MCP first if preferred and available
+    if (config.preferMCP && this.hasMCPCapabilities()) {
+      try {
+        const mcpSuggestions = await this.generateSuggestionsWithMCP(fromNode, currentWorkflow, position);
+        if (mcpSuggestions.length > 0) {
+          return mcpSuggestions;
+        }
+      } catch (error) {
+        console.warn('MCP suggestions failed:', error);
+        if (!config.fallbackToAI) {
+          throw error;
+        }
+      }
+    }
+
+    // Try Direct AI if MCP failed or not preferred
+    if (this.hasDirectAICapabilities()) {
+      try {
+        const aiSuggestions = await this.generateSuggestionsWithDirectAI(fromNode, currentWorkflow, position);
+        if (aiSuggestions.length > 0) {
+          return aiSuggestions;
+        }
+      } catch (error) {
+        console.warn('Direct AI suggestions failed:', error);
+      }
+    }
+
+    // Fallback to local rule-based suggestions
+    const contextualSuggestions = this.getContextualSuggestions(fromNode, currentWorkflow.nodes);
     const aiSuggestions = await this.getAISuggestions(fromNode, currentWorkflow.nodes);
 
     return [...contextualSuggestions, ...aiSuggestions].map(suggestion => ({
@@ -210,62 +245,57 @@ Respond in JSON format with this structure:
   }
 
   /**
-   * Generate workflow from natural language description using AI
+   * Generate workflow from natural language description using dual-mode AI
    */
   async generateFromDescription(description: string): Promise<AIWorkflowGeneration> {
     this._isGenerating.set(true);
     
     try {
-      const generationPrompt = `
-You are an expert n8n workflow designer. Create a complete workflow from this description:
+      const config = this._config();
+      
+      // Try MCP first if preferred and available
+      if (config.preferMCP && this.hasMCPCapabilities()) {
+        try {
+          const mcpWorkflow = await this.generateWorkflowWithMCP(description);
+          if (mcpWorkflow) {
+            return mcpWorkflow;
+          }
+        } catch (error) {
+          console.warn('MCP workflow generation failed:', error);
+          if (!config.fallbackToAI) {
+            throw error;
+          }
+        }
+      }
 
-"${description}"
+      // Try Direct AI if MCP failed or not preferred
+      if (this.hasDirectAICapabilities()) {
+        try {
+          const aiWorkflow = await this.generateWorkflowWithDirectAI(description);
+          if (aiWorkflow) {
+            return aiWorkflow;
+          }
+        } catch (error) {
+          console.warn('Direct AI workflow generation failed:', error);
+        }
+      }
 
-Available node types: trigger, http, transform, conditional, email, webhook, scheduler, ai-node, mcp-node, validation
-
-Respond with a JSON structure containing:
-{
-  "description": "clear description of the generated workflow",
-  "nodes": [
-    {
-      "type": "node-type",
-      "name": "Node Name", 
-      "position": {"x": number, "y": number},
-      "parameters": {"key": "value"}
-    }
-  ],
-  "connections": [
-    {"source": "source-node-id", "target": "target-node-id"}
-  ],
-  "confidence": 0.85
-}
-
-Create a practical, executable workflow with proper node positioning (start at x:100, y:100, space nodes 200px apart horizontally).
-`;
-
-      const aiRequest: AIRequest = {
-        prompt: generationPrompt,
-        systemPrompt: 'You are an expert workflow automation designer who creates n8n workflows from natural language descriptions. Always respond with valid JSON.',
-        maxTokens: 2000,
-        temperature: 0.4
-      };
-
-      const aiResponse = await this.aiProvider.generateCompletion(aiRequest);
-      const aiGeneration = this.parseAIGenerationResponse(aiResponse.content);
-
-      // Validate and enhance the AI response
-      const generation: AIWorkflowGeneration = {
-        description: aiGeneration.description || description,
-        nodes: this.validateAndEnhanceNodes(aiGeneration.nodes || []),
-        connections: aiGeneration.connections || [],
-        confidence: aiGeneration.confidence || 0.7
-      };
-
-      return generation;
-    } catch (error) {
-      console.error('Workflow generation failed:', error);
-      // Fallback to pattern-based generation
+      // Fallback to local pattern matching
       return this.generateFallbackWorkflow(description);
+      
+    } catch (error) {
+      console.error('All workflow generation methods failed:', error);
+      
+      // Final fallback - very basic workflow
+      return {
+        description: `Basic workflow for: ${description}`,
+        nodes: [
+          { type: 'trigger', name: 'Start', position: { x: 100, y: 100 } },
+          { type: 'transform', name: 'Process', position: { x: 300, y: 100 } }
+        ],
+        connections: [{ source: 'trigger', target: 'transform' }],
+        confidence: 0.3
+      };
     } finally {
       this._isGenerating.set(false);
     }
@@ -288,6 +318,47 @@ Create a practical, executable workflow with proper node positioning (start at x
         // Add more default actions as needed
       }
     }
+  }
+
+  /**
+   * Configure AI Assistant mode preferences (MCP vs Direct AI)
+   */
+  configureAssistantMode(config: {
+    preferMCP?: boolean;
+    fallbackToAI?: boolean;
+    fallbackToMCP?: boolean;
+    directAIProvider?: string;
+  }): void {
+    this._config.update(current => ({
+      ...current,
+      preferMCP: config.preferMCP ?? current.preferMCP,
+      fallbackToAI: config.fallbackToAI ?? current.fallbackToAI,
+      fallbackToMCP: config.fallbackToMCP ?? current.fallbackToMCP,
+      directAIProvider: config.directAIProvider || current.directAIProvider
+    }));
+  }
+
+  /**
+   * Get current AI Assistant configuration
+   */
+  getAssistantConfiguration() {
+    return this._config();
+  }
+
+  /**
+   * Check available AI capabilities
+   */
+  getAICapabilities() {
+    return {
+      mcp: this.hasMCPCapabilities(),
+      direct: this.hasDirectAICapabilities(),
+      capabilities: {
+        analysis: true,
+        suggestions: true,
+        generation: true,
+        optimization: true
+      }
+    };
   }
 
   // Private helper methods
@@ -921,6 +992,421 @@ Create a practical, executable workflow with proper node positioning (start at x
       nodes,
       connections,
       confidence: 0.6
+    };
+  }
+
+  /**
+   * Parse MCP result into AI Analysis format (legacy method - now unused)
+   */
+  private parseAnalysisFromMCPResult(mcpResult: any, workflow?: any): AIAnalysis {
+    try {
+      const result = mcpResult.result;
+      
+      return {
+        workflowId: workflow?.id || 'current',
+        timestamp: new Date(),
+        suggestions: this.parseSuggestionsFromMCPResponse(result.suggestions || [], undefined),
+        errors: this.parseErrorsFromMCPResponse(result.errors || []),
+        optimizations: this.parseOptimizationsFromMCPResponse(result.optimizations || []),
+        complexity: result.complexity || 'medium',
+        estimatedExecutionTime: result.estimatedExecutionTime || 0,
+        metadata: {
+          source: mcpResult.source || 'mcp',
+          isReal: mcpResult.isReal,
+          toolUsed: mcpResult.toolUsed,
+          serverId: mcpResult.serverId,
+          timestamp: new Date(),
+          fallbackUsed: mcpResult.fallbackUsed
+        }
+      };
+    } catch (error) {
+      console.warn('Failed to parse MCP result, using default structure:', error);
+      return this.generateFallbackAnalysis();
+    }
+  }
+
+  /**
+   * Analyze workflow using MCP tools
+   */
+  private async analyzeWithMCP(workflowContext: string): Promise<AIAnalysis | null> {
+    const connectedServers = this.mcpService.connectedServers();
+    if (connectedServers.length === 0) {
+      return null;
+    }
+
+    try {
+      // Try to find an analysis tool in available tools
+      const analysisTools = this.mcpService.allTools();
+      const analysisTool = analysisTools.find((tool: any) => 
+        tool.name.includes('analyze') || 
+        tool.name.includes('workflow') ||
+        tool.name.includes('assistant')
+      );
+
+      if (analysisTool && connectedServers[0]) {
+        // Get the first server from the servers list that matches a connected server
+        const servers = this.mcpService.servers();
+        const firstConnectedServer = servers.find(server => 
+          Object.keys(this.mcpService.serverStatuses()).some(statusKey => 
+            statusKey === server.id && this.mcpService.serverStatuses()[statusKey]?.connected
+          )
+        );
+
+        if (firstConnectedServer) {
+          const toolCall = {
+            id: `analysis-${Date.now()}`,
+            name: analysisTool.name,
+            arguments: {
+              workflow: workflowContext,
+              type: 'analysis'
+            }
+          };
+
+          const result = await this.mcpService.callTool(firstConnectedServer.id, toolCall);
+
+          if (result && result.content && result.content.length > 0) {
+            const content = result.content[0]?.text || '';
+            return this.parseAnalysisFromMCPResponse(content, workflowContext);
+          }
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error('MCP analysis failed:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Analyze workflow using Direct AI
+   */
+  private async analyzeWithDirectAI(workflowContext: string): Promise<AIAnalysis | null> {
+    try {
+      const config = this._config();
+      const aiRequest: AIRequest = {
+        prompt: `Analyze this workflow and return a JSON object with:
+- suggestions: Array of improvement suggestions with type, title, description, confidence
+- errors: Array of potential errors with severity, message, suggestion
+- optimizations: Array of optimizations with type, description, impact, effort
+- complexity: 'low'|'medium'|'high'
+- estimatedExecutionTime: number in seconds
+
+Focus on practical improvements, error prevention, and performance optimizations.
+
+Workflow:
+${workflowContext}`,
+        systemPrompt: 'You are an expert workflow automation assistant.',
+        temperature: 0.3,
+        maxTokens: 2000
+      };
+
+      const response = await this.aiProvider.generateCompletion(aiRequest);
+      
+      if (response && response.content) {
+        const analysisData = this.parseAIAnalysisResponse(response.content);
+        return this.createAnalysisFromDirectAI(analysisData, workflowContext);
+      }
+
+      return null;
+    } catch (error) {
+      console.error('Direct AI analysis failed:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Generate suggestions using MCP tools
+   */
+  private async generateSuggestionsWithMCP(fromNode: any, workflow: any, position: { x: number; y: number }): Promise<AISuggestion[]> {
+    try {
+      const tools = this.mcpService.allTools();
+      const suggestionTool = tools.find((tool: any) => 
+        tool.name.includes('suggest') || 
+        tool.name.includes('next') ||
+        tool.name.includes('recommend')
+      );
+
+      if (suggestionTool) {
+        const servers = this.mcpService.servers();
+        const firstConnectedServer = servers.find(server => 
+          Object.keys(this.mcpService.serverStatuses()).some(statusKey => 
+            statusKey === server.id && this.mcpService.serverStatuses()[statusKey]?.connected
+          )
+        );
+
+        if (firstConnectedServer) {
+          const toolCall = {
+            id: `suggestions-${Date.now()}`,
+            name: suggestionTool.name,
+            arguments: {
+              fromNode: {
+                id: fromNode.id,
+                type: fromNode.type,
+                name: fromNode.name
+              },
+              workflowContext: {
+                nodes: workflow.nodes.map((n: any) => ({ id: n.id, type: n.type, name: n.name })),
+                connections: this.workflowService.workflowConnections()
+              },
+              position
+            }
+          };
+
+          const result = await this.mcpService.callTool(firstConnectedServer.id, toolCall);
+
+          if (result && result.content && result.content.length > 0) {
+            const content = result.content[0]?.text || '';
+            try {
+              const suggestions = JSON.parse(content);
+              return this.parseSuggestionsFromMCPResponse(suggestions.suggestions || suggestions, position);
+            } catch (parseError) {
+              console.warn('Failed to parse MCP suggestions:', parseError);
+            }
+          }
+        }
+      }
+
+      return [];
+    } catch (error) {
+      console.error('MCP suggestions failed:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Generate suggestions using Direct AI
+   */
+  private async generateSuggestionsWithDirectAI(fromNode: any, workflow: any, position: { x: number; y: number }): Promise<AISuggestion[]> {
+    try {
+      const aiRequest: AIRequest = {
+        prompt: `Current node: ${fromNode.type} (${fromNode.name})
+Workflow has ${workflow.nodes.length} nodes.
+Suggest next nodes that would logically follow this "${fromNode.type}" node.
+Return a JSON array of suggestions with: id, type, title, description, confidence, nodeType.
+Focus on practical next steps that make sense for the workflow.`,
+        systemPrompt: 'You are a workflow automation expert. Given a node and workflow context, suggest the next logical nodes.',
+        temperature: 0.5,
+        maxTokens: 1000
+      };
+
+      const response = await this.aiProvider.generateCompletion(aiRequest);
+      
+      if (response && response.content) {
+        const suggestions = this.parseAIAnalysisResponse(response.content);
+        return this.createSuggestionsFromDirectAI(suggestions, position);
+      }
+
+      return [];
+    } catch (error) {
+      console.error('Direct AI suggestions failed:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Generate workflow using MCP tools
+   */
+  private async generateWorkflowWithMCP(description: string): Promise<AIWorkflowGeneration | null> {
+    try {
+      const tools = this.mcpService.allTools();
+      const workflowTool = tools.find((tool: any) => 
+        tool.name.includes('workflow') || 
+        tool.name.includes('generate') ||
+        tool.name.includes('create')
+      );
+
+      if (workflowTool) {
+        const servers = this.mcpService.servers();
+        const firstConnectedServer = servers.find(server => 
+          Object.keys(this.mcpService.serverStatuses()).some(statusKey => 
+            statusKey === server.id && this.mcpService.serverStatuses()[statusKey]?.connected
+          )
+        );
+
+        if (firstConnectedServer) {
+          const toolCall = {
+            id: `workflow-${Date.now()}`,
+            name: workflowTool.name,
+            arguments: {
+              description,
+              type: 'workflow_generation'
+            }
+          };
+
+          const result = await this.mcpService.callTool(firstConnectedServer.id, toolCall);
+
+          if (result && result.content && result.content.length > 0) {
+            const content = result.content[0]?.text || '';
+            try {
+              const workflowData = JSON.parse(content);
+              return this.parseWorkflowFromMCPResponse(workflowData, description);
+            } catch (parseError) {
+              console.warn('Failed to parse MCP workflow:', parseError);
+            }
+          }
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error('MCP workflow generation failed:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Generate workflow using Direct AI
+   */
+  private async generateWorkflowWithDirectAI(description: string): Promise<AIWorkflowGeneration | null> {
+    try {
+      const aiRequest: AIRequest = {
+        prompt: `Create a workflow for: ${description}
+Return JSON with: description, nodes (array with type, name, position), connections (array with source, target), confidence.
+Available node types: trigger, http, transform, conditional, email, ai-node, validation, error-handler.
+Position nodes with x: 100 + (index * 200), y: 100.`,
+        systemPrompt: 'You are a workflow automation expert. Create a workflow from a description.',
+        temperature: 0.4,
+        maxTokens: 1500
+      };
+
+      const response = await this.aiProvider.generateCompletion(aiRequest);
+      
+      if (response && response.content) {
+        const workflowData = this.parseAIAnalysisResponse(response.content);
+        return this.createWorkflowFromDirectAI(workflowData, description);
+      }
+
+      return null;
+    } catch (error) {
+      console.error('Direct AI workflow generation failed:', error);
+      return null;
+    }
+  }
+
+  // Helper methods for parsing responses
+
+  private parseAnalysisFromMCPResponse(data: any, workflowContext: string): AIAnalysis {
+    const currentWorkflow = this.workflowService.currentWorkflow();
+    
+    return {
+      workflowId: currentWorkflow?.id || 'current',
+      timestamp: new Date(),
+      suggestions: this.parseSuggestionsFromMCPResponse(data.suggestions || [], undefined),
+      errors: this.parseErrorsFromMCPResponse(data.errors || []),
+      optimizations: this.parseOptimizationsFromMCPResponse(data.optimizations || []),
+      complexity: data.complexity || 'medium',
+      estimatedExecutionTime: data.estimatedExecutionTime || 0,
+      metadata: {
+        source: 'mcp',
+        isReal: true,
+        timestamp: new Date()
+      }
+    };
+  }
+
+  private createAnalysisFromDirectAI(data: any, workflowContext: string): AIAnalysis {
+    const currentWorkflow = this.workflowService.currentWorkflow();
+    
+    return {
+      workflowId: currentWorkflow?.id || 'current',
+      timestamp: new Date(),
+      suggestions: this.createSuggestionsFromDirectAI(data.suggestions || [], undefined),
+      errors: this.createErrorsFromDirectAI(data.errors || []),
+      optimizations: this.createOptimizationsFromDirectAI(data.optimizations || []),
+      complexity: data.complexity || 'medium',
+      estimatedExecutionTime: data.estimatedExecutionTime || 0,
+      metadata: {
+        source: 'direct',
+        isReal: true,
+        timestamp: new Date()
+      }
+    };
+  }
+
+  private parseSuggestionsFromMCPResponse(suggestions: any[], position?: { x: number; y: number }): AISuggestion[] {
+    return suggestions.map((suggestion, index) => ({
+      id: suggestion.id || `mcp-suggestion-${index}`,
+      type: suggestion.type || 'optimization',
+      title: suggestion.title || 'MCP Suggestion',
+      description: suggestion.description || '',
+      confidence: suggestion.confidence || 0.5,
+      nodeType: suggestion.nodeType,
+      position: position || suggestion.position,
+      targetNodeId: suggestion.targetNodeId,
+      preview: suggestion.preview
+    }));
+  }
+
+  private createSuggestionsFromDirectAI(suggestions: any[], position?: { x: number; y: number }): AISuggestion[] {
+    return (suggestions || []).map((suggestion, index) => ({
+      id: suggestion.id || `ai-suggestion-${index}`,
+      type: suggestion.type || 'next-node',
+      title: suggestion.title || 'AI Suggestion',
+      description: suggestion.description || '',
+      confidence: suggestion.confidence || 0.6,
+      nodeType: suggestion.nodeType,
+      position: position || suggestion.position,
+      targetNodeId: suggestion.targetNodeId,
+      preview: suggestion.preview
+    }));
+  }
+
+  private parseErrorsFromMCPResponse(errors: any[]): AIError[] {
+    return errors.map((error, index) => ({
+      id: error.id || `mcp-error-${index}`,
+      nodeId: error.nodeId || '',
+      severity: error.severity || 'warning',
+      message: error.message || 'MCP detected an issue',
+      suggestion: error.suggestion
+    }));
+  }
+
+  private createErrorsFromDirectAI(errors: any[]): AIError[] {
+    return (errors || []).map((error, index) => ({
+      id: error.id || `ai-error-${index}`,
+      nodeId: error.nodeId || '',
+      severity: error.severity || 'warning',
+      message: error.message || 'AI detected an issue',
+      suggestion: error.suggestion
+    }));
+  }
+
+  private parseOptimizationsFromMCPResponse(optimizations: any[]): AIOptimization[] {
+    return optimizations.map((opt, index) => ({
+      id: opt.id || `mcp-optimization-${index}`,
+      type: opt.type || 'performance',
+      description: opt.description || 'MCP optimization suggestion',
+      impact: opt.impact || 'medium',
+      effort: opt.effort || 'medium'
+    }));
+  }
+
+  private createOptimizationsFromDirectAI(optimizations: any[]): AIOptimization[] {
+    return (optimizations || []).map((opt, index) => ({
+      id: opt.id || `ai-optimization-${index}`,
+      type: opt.type || 'performance',
+      description: opt.description || 'AI optimization suggestion',
+      impact: opt.impact || 'medium',
+      effort: opt.effort || 'medium'
+    }));
+  }
+
+  private parseWorkflowFromMCPResponse(data: any, description: string): AIWorkflowGeneration {
+    return {
+      description: data.description || description,
+      nodes: this.validateAndEnhanceNodes(data.nodes || []),
+      connections: data.connections || [],
+      confidence: data.confidence || 0.8
+    };
+  }
+
+  private createWorkflowFromDirectAI(data: any, description: string): AIWorkflowGeneration {
+    return {
+      description: data.description || description,
+      nodes: this.validateAndEnhanceNodes(data.nodes || []),
+      connections: data.connections || [],
+      confidence: data.confidence || 0.7
     };
   }
 }

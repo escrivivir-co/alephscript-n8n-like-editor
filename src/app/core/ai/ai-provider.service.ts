@@ -1,4 +1,4 @@
-import { Injectable, signal, effect, Inject, PLATFORM_ID } from '@angular/core';
+import { Injectable, signal, computed, effect, Inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { 
   AIProvider, 
@@ -177,7 +177,7 @@ export class AIProviderService {
   }
 
   // Get current provider info
-  getCurrentProviderInfo(): { id: string; name: string; isConfigured: boolean; isConnected: boolean } | null {
+  readonly getCurrentProviderInfo = computed(() => {
     const activeId = this.settings().activeProvider;
     const provider = this.activeProvider();
     
@@ -189,7 +189,7 @@ export class AIProviderService {
       isConfigured: provider.isConfigured(),
       isConnected: this.connectionStatus()[activeId] ?? false
     };
-  }
+  });
 
   // Reset to defaults
   resetToDefaults(): void {

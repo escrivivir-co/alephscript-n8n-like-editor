@@ -15,6 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { AIAssistantService, AISuggestion, AIAnalysis } from '../../core/services/ai-assistant.service';
 import { WorkflowService, WorkflowNode } from '../../core/services/workflow.service';
 import { AIProviderConfigComponent } from '../ai-provider-config/ai-provider-config.component';
+import { AIAssistantConfigComponent } from '../ai-assistant-config/ai-assistant-config.component';
 
 @Component({
   selector: 'app-ai-assistant',
@@ -375,9 +376,10 @@ export class AIAssistantComponent {
   }
 
   openAIConfig(): void {
-    this.dialog.open(AIProviderConfigComponent, {
-      width: '600px',
-      maxWidth: '90vw',
+    this.dialog.open(AIAssistantConfigComponent, {
+      width: '900px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
       disableClose: false
     });
   }

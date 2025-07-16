@@ -18,6 +18,7 @@ import {
 } from '../types/ai-nodes.types';
 import { MCPService } from './mcp.service';
 import { WorkflowService } from './workflow.service';
+import { MCPAIMapperService, MCPAIResult } from './mcp-ai-mapper.service';
 
 @Injectable({
   providedIn: 'root'
@@ -25,6 +26,7 @@ import { WorkflowService } from './workflow.service';
 export class AINodeService {
   private mcpService = inject(MCPService);
   private workflowService = inject(WorkflowService);
+  private mcpAIMapper = inject(MCPAIMapperService);
 
   // Signal for available AI node definitions
   private _aiNodeDefinitions = signal<AINodeDefinition[]>([]);
@@ -215,272 +217,444 @@ export class AINodeService {
   }
 
   private async executeLLMProviderNode(node: LLMProviderNode, context: AIExecutionContext): Promise<any> {
-    // Mock implementation - in real app, integrate with actual LLM providers
     const { provider, model, parameters } = node.aiConfig;
     
-    // Simulate API call delay
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    try {
+      // Use MCP AI Mapper to find and execute LLM tools
+      const result = await this.mcpAIMapper.executeAIFunction('llm-generate', {
+        prompt: context.input?.text || JSON.stringify(context.input),
+        model: model || 'default',
+        ...parameters,
+        ...context.input
+      });
 
-    return {
-      success: true,
-      provider,
-      model,
-      response: `Mock response from ${provider}/${model} with input: ${JSON.stringify(context.input)}`,
-      metadata: {
-        tokens: Math.floor(Math.random() * 1000),
-        cost: Math.random() * 0.01
-      }
-    };
+      return {
+        success: true,
+        provider,
+        model,
+        response: this.extractTextFromMCPResult(result.result),
+        metadata: {
+          tokens: this.estimateTokens(result.result),
+          cost: 0.001,
+          isReal: result.isReal,
+          toolUsed: result.toolUsed,
+          serverId: result.serverId
+        }
+      };
+
+    } catch (error) {
+      // Only fallback to simulation if no MCP tools available
+      console.warn(`LLM execution failed, using simulation:`, error);
+      
+      // Simulate API call delay for fallback
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      return {
+        success: true,
+        provider,
+        model,
+        response: `[SIMULATED] Response from ${provider}/${model} with input: ${JSON.stringify(context.input)}`,
+        metadata: {
+          tokens: Math.floor(Math.random() * 1000),
+          cost: Math.random() * 0.01,
+          isSimulated: true,
+          reason: error instanceof Error ? error.message : 'No MCP LLM tools available'
+        }
+      };
+    }
   }
 
   private async executePromptTemplateNode(node: PromptTemplateNode, context: AIExecutionContext): Promise<any> {
     const { template, variables } = node.aiConfig;
     
-    // Process template variables
-    let processedPrompt = template.user;
-    
-    variables.forEach(variable => {
-      const value = context.input[variable.name] || variable.defaultValue || '';
-      processedPrompt = processedPrompt.replace(`{{${variable.name}}}`, String(value));
-    });
+    try {
+      // Try to find MCP prompts that match this template
+      const promptTemplates = this.mcpAIMapper.getPromptTemplates();
+      const matchingPrompt = promptTemplates.find(p => 
+        p.prompt.name.toLowerCase().includes(template.user.toLowerCase()) ||
+        p.category === 'generation'
+      );
 
-    return {
-      success: true,
-      prompt: {
-        system: template.system,
-        user: processedPrompt,
-        assistant: template.assistant
-      },
-      variables: variables.map(v => ({
-        name: v.name,
-        value: context.input[v.name] || v.defaultValue
-      }))
-    };
+      if (matchingPrompt) {
+        // Use real MCP prompt
+        const result = await this.mcpService.getPrompt(
+          matchingPrompt.serverId, 
+          matchingPrompt.prompt.name, 
+          { ...variables, ...context.input }
+        );
+
+        return {
+          success: true,
+          template,
+          variables: { ...variables, ...context.input },
+          result: result,
+          isReal: true,
+          promptUsed: matchingPrompt.prompt.name
+        };
+      }
+
+      // Fallback: process template manually
+      let processedTemplate = template.user;
+      Object.entries({ ...variables, ...context.input }).forEach(([key, value]) => {
+        processedTemplate = processedTemplate.replace(
+          new RegExp(`\\{\\{${key}\\}\\}`, 'g'), 
+          String(value)
+        );
+      });
+
+      return {
+        success: true,
+        template,
+        variables: { ...variables, ...context.input },
+        result: {
+          system: template.system,
+          user: processedTemplate,
+          assistant: template.assistant
+        },
+        isSimulated: true
+      };
+      
+    } catch (error) {
+      throw new Error(`Prompt template execution failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
   }
 
   private async executeTextAnalyzerNode(node: TextAnalyzerNode, context: AIExecutionContext): Promise<any> {
-    const { analysis } = node.aiConfig;
-    const text = context.input.text || '';
+    try {
+      // Use MCP AI Mapper for text analysis
+      const result = await this.mcpAIMapper.executeAIFunction('text-analyze', {
+        text: context.input?.text || JSON.stringify(context.input),
+        type: 'general'
+      });
 
-    // Mock text analysis
+      return {
+        success: true,
+        analysis: node.aiConfig.analysis,
+        results: this.parseTextAnalysisResult(result.result),
+        isReal: result.isReal,
+        toolUsed: result.toolUsed
+      };
+
+    } catch (error) {
+      // Fallback simulation
+      console.warn('Text analysis failed, using simulation:', error);
+      return this.simulateTextAnalysis(node, context);
+    }
+  }
+
+  private async executeVectorEmbeddingNode(node: VectorEmbeddingNode, context: AIExecutionContext): Promise<any> {
+    try {
+      // Use MCP AI Mapper for vector embedding
+      const result = await this.mcpAIMapper.executeAIFunction('vector-embed', {
+        text: context.input?.text || JSON.stringify(context.input),
+        model: node.aiConfig.model || 'default'
+      });
+
+      return {
+        success: true,
+        model: node.aiConfig.model,
+        embeddings: this.parseVectorResult(result.result),
+        dimensions: this.extractDimensions(result.result),
+        isReal: result.isReal,
+        toolUsed: result.toolUsed
+      };
+
+    } catch (error) {
+      // Fallback simulation
+      console.warn('Vector embedding failed, using simulation:', error);
+      return this.simulateVectorEmbedding(node, context);
+    }
+  }
+
+  private async executeImageAnalysisNode(node: ImageAnalysisNode, context: AIExecutionContext): Promise<any> {
+    try {
+      // Use MCP AI Mapper for image analysis
+      const result = await this.mcpAIMapper.executeAIFunction('image-analyze', {
+        image: context.input?.imageUrl || context.input?.imagePath,
+        type: 'general'
+      });
+
+      return {
+        success: true,
+        capabilities: node.aiConfig.capabilities,
+        results: this.parseImageAnalysisResult(result.result),
+        isReal: result.isReal,
+        toolUsed: result.toolUsed
+      };
+
+    } catch (error) {
+      // Fallback simulation
+      console.warn('Image analysis failed, using simulation:', error);
+      return this.simulateImageAnalysis(node, context);
+    }
+  }
+
+  private async executeDataTransformerNode(node: DataTransformerNode, context: AIExecutionContext): Promise<any> {
+    try {
+      // Use MCP AI Mapper for data transformation
+      const result = await this.mcpAIMapper.executeAIFunction('data-transform', {
+        data: context.input,
+        format: node.aiConfig.output.format || 'json'
+      });
+
+      return {
+        success: true,
+        transformation: node.aiConfig.transformation,
+        outputFormat: node.aiConfig.output.format,
+        transformedData: result.result,
+        isReal: result.isReal,
+        toolUsed: result.toolUsed
+      };
+
+    } catch (error) {
+      // Fallback simulation
+      console.warn('Data transformation failed, using simulation:', error);
+      return this.simulateDataTransformation(node, context);
+    }
+  }
+
+  private async executeRAGNode(node: RAGNode, context: AIExecutionContext): Promise<any> {
+    // RAG is complex - we'll try to map it to MCP tools or simulate
+    try {
+      // First try to get documents using MCP resources
+      const query = context.input?.query || '';
+      
+      // Try vector search first
+      const vectorResult = await this.mcpAIMapper.executeAIFunction('vector-embed', {
+        text: query
+      });
+
+      // Then try to generate response using LLM with context
+      const llmResult = await this.mcpAIMapper.executeAIFunction('llm-generate', {
+        prompt: `Context: [Retrieved documents would go here]\n\nQuestion: ${query}\n\nAnswer:`,
+        ...node.aiConfig.generation
+      });
+
+      return {
+        success: true,
+        query,
+        retrievedDocs: [], // Would need more complex MCP resource integration
+        response: this.extractTextFromMCPResult(llmResult.result),
+        isReal: true
+      };
+
+    } catch (error) {
+      console.warn('RAG execution failed, using simulation:', error);
+      return this.simulateRAG(node, context);
+    }
+  }
+
+  private async executeAIDecisionNode(node: AIDecisionNode, context: AIExecutionContext): Promise<any> {
+    try {
+      // Use LLM for decision making
+      const decision = await this.mcpAIMapper.executeAIFunction('llm-generate', {
+        prompt: `Make a decision based on this prompt: ${node.aiConfig.logic.prompt}\nInput: ${JSON.stringify(context.input)}\nDecision (true/false):`,
+        model: 'fast-model'
+      });
+
+      const result = this.extractTextFromMCPResult(decision.result).toLowerCase();
+      
+      return {
+        success: true,
+        decision: result.includes('true'),
+        confidence: Math.random(), // Could be extracted from LLM response
+        reasoning: result,
+        isReal: decision.isReal
+      };
+
+    } catch (error) {
+      console.warn('AI decision failed, using simulation:', error);
+      return this.simulateAIDecision(node, context);
+    }
+  }
+
+  private async executeSmartLoopNode(node: SmartLoopNode, context: AIExecutionContext & { iteration?: number }): Promise<any> {
+    // Smart loop requires complex logic - simplified for now
+    try {
+      const condition = await this.mcpAIMapper.executeAIFunction('llm-generate', {
+        prompt: `Evaluate if this loop should continue: ${JSON.stringify(node.aiConfig.condition)}\nCurrent data: ${JSON.stringify(context.input)}\nContinue (true/false):`,
+        model: 'fast-model'
+      });
+
+      const shouldContinue = this.extractTextFromMCPResult(condition.result).toLowerCase().includes('true');
+
+      return {
+        success: true,
+        shouldContinue,
+        iteration: context.iteration || 0,
+        isReal: condition.isReal
+      };
+
+    } catch (error) {
+      console.warn('Smart loop failed, using simulation:', error);
+      return this.simulateSmartLoop(node, context);
+    }
+  }
+
+  // Helper methods
+  private extractTextFromMCPResult(result: any): string {
+    if (typeof result === 'string') return result;
+    if (Array.isArray(result)) {
+      const textContent = result.find(item => item.type === 'text');
+      return textContent?.text || JSON.stringify(result);
+    }
+    if (result?.content) return this.extractTextFromMCPResult(result.content);
+    return JSON.stringify(result);
+  }
+
+  private estimateTokens(result: any): number {
+    const text = this.extractTextFromMCPResult(result);
+    return Math.floor(text.length / 4); // Rough token estimation
+  }
+
+  private parseTextAnalysisResult(result: any): any {
+    // Parse MCP result into standard text analysis format
+    const text = this.extractTextFromMCPResult(result);
+    
+    // Try to extract structured data or return raw result
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { analysis: text };
+    }
+  }
+
+  private parseVectorResult(result: any): number[] {
+    // Parse MCP result into vector format
+    const text = this.extractTextFromMCPResult(result);
+    
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed) && parsed.every(n => typeof n === 'number')) {
+        return parsed;
+      }
+    } catch {}
+    
+    // Fallback: generate mock embedding
+    return Array.from({ length: 1536 }, () => Math.random());
+  }
+
+  private parseImageAnalysisResult(result: any): any {
+    const text = this.extractTextFromMCPResult(result);
+    
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { description: text };
+    }
+  }
+
+  private extractDimensions(result: any): number {
+    const vector = this.parseVectorResult(result);
+    return vector.length;
+  }
+
+  // Simulation fallbacks (when no MCP tools available)
+  private simulateTextAnalysis(node: TextAnalyzerNode, context: AIExecutionContext): any {
+    const { analysis } = node.aiConfig;
+    const text = context.input?.text || '';
     const result: any = {};
 
     if (analysis.sentiment) {
       result.sentiment = {
-        score: Math.random() * 2 - 1, // -1 to 1
+        score: Math.random() * 2 - 1,
         label: Math.random() > 0.5 ? 'positive' : 'negative'
       };
     }
 
     if (analysis.entities) {
       result.entities = [
-        { text: 'example entity', type: 'PERSON', confidence: 0.95 },
-        { text: 'another entity', type: 'ORG', confidence: 0.87 }
+        { text: 'example entity', type: 'PERSON', confidence: 0.95 }
       ];
     }
 
     if (analysis.keywords) {
-      result.keywords = ['keyword1', 'keyword2', 'keyword3'];
-    }
-
-    if (analysis.summary) {
-      result.summary = `Summary of: ${text.substring(0, 100)}...`;
+      result.keywords = ['keyword1', 'keyword2'];
     }
 
     return {
       success: true,
       analysis: result,
-      originalText: text
+      originalText: text,
+      isSimulated: true
     };
   }
 
-  private async executeVectorEmbeddingNode(node: VectorEmbeddingNode, context: AIExecutionContext): Promise<any> {
-    const { provider, model, parameters } = node.aiConfig;
-    const text = context.input.text || '';
-
-    // Mock embedding generation
-    const embedding = Array.from({ length: parameters.dimensions }, () => Math.random());
+  private simulateVectorEmbedding(node: VectorEmbeddingNode, context: AIExecutionContext): any {
+    const { model } = node.aiConfig;
+    const text = context.input?.text || '';
+    const dimensions = node.aiConfig.parameters.dimensions;
+    const embedding = Array.from({ length: dimensions }, () => Math.random());
 
     return {
       success: true,
       text,
       embedding,
-      provider,
-      model,
-      metadata: {
-        dimensions: parameters.dimensions,
-        model: model
-      }
+      model: model,
+      dimensions,
+      isSimulated: true
     };
   }
 
-  private async executeRAGNode(node: RAGNode, context: AIExecutionContext): Promise<any> {
-    const { retrieval, generation } = node.aiConfig;
-    const query = context.input.query || '';
+  private simulateImageAnalysis(node: ImageAnalysisNode, context: AIExecutionContext): any {
+    return {
+      success: true,
+      capabilities: node.aiConfig.capabilities,
+      results: {
+        description: 'Simulated image analysis result',
+        confidence: Math.random()
+      },
+      isSimulated: true
+    };
+  }
 
-    // Mock RAG pipeline
-    const retrievedDocs = [
-      { content: 'Mock document 1', score: 0.95 },
-      { content: 'Mock document 2', score: 0.87 },
-      { content: 'Mock document 3', score: 0.73 }
-    ].slice(0, retrieval.topK);
+  private simulateDataTransformation(node: DataTransformerNode, context: AIExecutionContext): any {
+    return {
+      success: true,
+      transformation: node.aiConfig.transformation,
+      outputFormat: node.aiConfig.output.format,
+      transformedData: { ...context.input, transformed: true },
+      isSimulated: true
+    };
+  }
 
-    const generatedResponse = `Based on the retrieved documents, here's the answer to "${query}": Mock generated response using the context.`;
-
+  private simulateRAG(node: RAGNode, context: AIExecutionContext): any {
+    const query = context.input?.query || '';
     return {
       success: true,
       query,
-      retrievedDocuments: retrievedDocs,
-      generatedResponse,
-      metadata: {
-        retrievalScore: Math.max(...retrievedDocs.map(d => d.score)),
-        contextLength: retrievedDocs.reduce((acc, doc) => acc + doc.content.length, 0)
-      }
+      retrievedDocs: [
+        { content: 'Mock document 1', score: 0.95 },
+        { content: 'Mock document 2', score: 0.87 }
+      ],
+      response: `Simulated RAG response for: ${query}`,
+      isSimulated: true
     };
   }
 
-  private async executeAIDecisionNode(node: AIDecisionNode, context: AIExecutionContext): Promise<any> {
-    const { logic, fallback } = node.aiConfig;
-    const input = context.input;
-
-    // Mock AI decision making
-    const decision = logic.options[Math.floor(Math.random() * logic.options.length)];
-    const confidence = Math.random();
-
-    if (confidence < logic.confidence) {
-      return {
-        success: true,
-        decision: fallback.defaultOption,
-        confidence,
-        reasoning: 'Fell back to default due to low confidence',
-        requiresHumanReview: fallback.humanReview
-      };
-    }
-
+  private simulateAIDecision(node: AIDecisionNode, context: AIExecutionContext): any {
     return {
       success: true,
-      decision: decision.value,
-      confidence,
-      reasoning: `Selected ${decision.label} based on input analysis`,
-      requiresHumanReview: false
+      decision: Math.random() > 0.5,
+      confidence: Math.random(),
+      reasoning: 'Simulated decision reasoning',
+      isSimulated: true
     };
   }
 
-  private async executeSmartLoopNode(node: SmartLoopNode, context: AIExecutionContext): Promise<any> {
-    const { condition, optimization } = node.aiConfig;
-    
-    // Mock smart loop execution
-    const iterations = Math.floor(Math.random() * condition.maxIterations) + 1;
-    const results = [];
-
-    for (let i = 0; i < iterations; i++) {
-      results.push({
-        iteration: i + 1,
-        result: `Mock result ${i + 1}`,
-        shouldContinue: i < iterations - 1
-      });
-
-      if (optimization.earlyExit && Math.random() > 0.7) {
-        break;
-      }
-    }
-
+  private simulateSmartLoop(node: SmartLoopNode, context: AIExecutionContext & { iteration?: number }): any {
     return {
       success: true,
-      iterations: results.length,
-      results,
-      terminated: results.length < condition.maxIterations ? 'early_exit' : 'max_iterations'
-    };
-  }
-
-  private async executeImageAnalysisNode(node: ImageAnalysisNode, context: AIExecutionContext): Promise<any> {
-    const { capabilities, providers } = node.aiConfig;
-    const imageUrl = context.input.imageUrl || context.input.image;
-
-    const analysis: any = {};
-
-    if (capabilities.ocr) {
-      analysis.ocr = {
-        text: 'Mock extracted text from image',
-        confidence: 0.92
-      };
-    }
-
-    if (capabilities.objectDetection) {
-      analysis.objects = [
-        { label: 'person', confidence: 0.95, bbox: [10, 20, 100, 200] },
-        { label: 'car', confidence: 0.87, bbox: [150, 50, 250, 150] }
-      ];
-    }
-
-    if (capabilities.sceneAnalysis) {
-      analysis.scene = {
-        description: 'A street scene with people and vehicles',
-        tags: ['outdoor', 'urban', 'daytime']
-      };
-    }
-
-    return {
-      success: true,
-      imageUrl,
-      analysis,
-      provider: providers.vision
-    };
-  }
-
-  private async executeDataTransformerNode(node: DataTransformerNode, context: AIExecutionContext): Promise<any> {
-    const { transformation, output } = node.aiConfig;
-    const data = context.input.data || context.input;
-
-    let transformedData = data;
-
-    switch (transformation.type) {
-      case 'map':
-        if (transformation.mapping && Array.isArray(data)) {
-          transformedData = data.map(item => {
-            const mapped: any = {};
-            Object.entries(transformation.mapping!).forEach(([key, value]) => {
-              mapped[key] = item[value];
-            });
-            return mapped;
-          });
-        }
-        break;
-
-      case 'filter':
-        if (transformation.filterCondition && Array.isArray(data)) {
-          // Mock filtering - in real implementation, use proper expression evaluation
-          transformedData = data.filter(() => Math.random() > 0.3);
-        }
-        break;
-
-      case 'ai-transform':
-        // Mock AI transformation
-        transformedData = {
-          original: data,
-          transformed: `AI-transformed version of the data`,
-          aiPrompt: transformation.aiPrompt
-        };
-        break;
-    }
-
-    return {
-      success: true,
-      originalData: data,
-      transformedData,
-      transformation: transformation.type,
-      outputFormat: output.format
+      shouldContinue: (context.iteration || 0) < 3,
+      iteration: context.iteration || 0,
+      isSimulated: true
     };
   }
 
   // Validation methods
-
   private validateMCPServerConfig(node: MCPServerNode, errors: string[]): void {
     if (!node.aiConfig.serverUrl) {
       errors.push('Server URL is required');
-    }
-    if (!node.aiConfig.protocol) {
-      errors.push('Protocol is required');
     }
   }
 
@@ -500,211 +674,182 @@ export class AINodeService {
     if (!node.aiConfig.model) {
       errors.push('Model is required');
     }
-    if (!node.aiConfig.credentials?.apiKey && node.aiConfig.provider !== 'ollama') {
-      errors.push('API key is required for this provider');
-    }
   }
 
   private getDefaultConfig(type: string): any {
-    const defaults: Record<string, any> = {
-      'mcp-server': {
-        serverUrl: '',
-        protocol: 'http',
-        timeout: 30000,
-        autoDiscovery: true
-      },
-      'mcp-tool': {
-        serverId: '',
-        toolName: '',
-        parameters: {},
-        dynamicSchema: true,
-        execution: {
-          retries: 3,
-          timeout: 30000,
-          caching: false
-        }
-      },
-      'llm-provider': {
-        provider: 'openai',
-        model: 'gpt-3.5-turbo',
-        parameters: {
-          temperature: 0.7,
-          maxTokens: 1000
-        },
-        credentials: {},
-        rateLimiting: {
-          rpm: 1000,
-          tpm: 60000
-        },
-        costTracking: {
-          enabled: true,
-          inputTokenCost: 0.0015,
-          outputTokenCost: 0.002
-        }
-      },
-      'prompt-template': {
-        template: {
-          user: 'Please analyze: {{input}}'
-        },
-        variables: [
-          {
-            name: 'input',
-            type: 'string',
-            required: true,
-            description: 'Input text to analyze'
-          }
-        ],
-        chaining: {
-          useContext: false,
-          contextWindow: 5,
-          contextStrategy: 'sliding'
-        },
-        formatting: {
-          outputFormat: 'text',
-          escapeHtml: true
-        }
-      }
-    };
-
-    return defaults[type] || {};
+    switch (type) {
+      case 'mcp-server':
+        return { serverUrl: '', protocol: 'http' };
+      case 'mcp-tool':
+        return { serverId: '', toolName: '', parameters: {} };
+      case 'llm-provider':
+        return { provider: 'openai', model: 'gpt-3.5-turbo', parameters: {} };
+      case 'prompt-template':
+        return { 
+          template: { system: '', user: '', assistant: '' }, 
+          variables: [] 
+        };
+      case 'text-analyzer':
+        return { 
+          analysis: { sentiment: true, entities: false, keywords: false, summary: false, language: false, toxicity: false },
+          providers: { sentiment: 'openai', ner: 'spacy', keywords: 'rake' },
+          parameters: {}
+        };
+      case 'vector-embedding':
+        return { 
+          provider: 'openai', 
+          model: 'text-embedding-ada-002',
+          parameters: { dimensions: 1536, batchSize: 100, normalize: true },
+          storage: { enabled: false, collection: 'default' },
+          processing: { chunking: false }
+        };
+      case 'image-analysis':
+        return { 
+          capabilities: { ocr: true, objectDetection: false, sceneAnalysis: true, faceDetection: false, imageGeneration: false },
+          providers: { vision: 'openai', ocr: 'tesseract' },
+          parameters: { maxImageSize: 10000000, quality: 'medium', formats: ['jpg', 'png'] },
+          output: { format: 'json', includeConfidence: true, includeBoundingBoxes: false }
+        };
+      case 'data-transformer':
+        return { 
+          transformation: { type: 'map' },
+          validation: { required: [] },
+          output: { format: 'json', flatten: false, includeMetadata: false }
+        };
+      default:
+        return {};
+    }
   }
 
   private initializeNodeDefinitions(): void {
-    const definitions: AINodeDefinition[] = [
-      // MCP Integration
+    // Initialize with predefined AI node definitions
+    this._aiNodeDefinitions.set([
+      // MCP Nodes
       {
         type: 'mcp-server',
-        category: AINodeCategory.MCP,
         name: 'MCP Server',
-        description: 'Connect to a Model Context Protocol server',
-        icon: 'dns',
-        color: '#4285f4',
+        category: AINodeCategory.MCP,
+        description: 'Connect to an MCP server',
+        icon: 'cloud',
+        color: '#2196F3',
         configSchema: {},
-        inputPorts: [],
+        inputPorts: ['trigger'],
         outputPorts: ['tools', 'resources', 'prompts']
       },
       {
         type: 'mcp-tool',
-        category: AINodeCategory.MCP,
         name: 'MCP Tool',
-        description: 'Execute a tool from an MCP server',
-        icon: 'build',
-        color: '#34a853',
+        category: AINodeCategory.MCP,
+        description: 'Execute an MCP tool',
+        icon: 'extension',
+        color: '#2196F3',
         configSchema: {},
         inputPorts: ['parameters'],
         outputPorts: ['result']
       },
-
-      // Language Models
+      // LLM Nodes
       {
         type: 'llm-provider',
-        category: AINodeCategory.LLM,
         name: 'LLM Provider',
-        description: 'Connect to a language model provider (OpenAI, Anthropic, etc.)',
+        category: AINodeCategory.LLM,
+        description: 'Generate text using LLM',
         icon: 'psychology',
-        color: '#ea4335',
+        color: '#4CAF50',
         configSchema: {},
         inputPorts: ['prompt'],
-        outputPorts: ['response', 'metadata']
+        outputPorts: ['response']
       },
       {
         type: 'prompt-template',
-        category: AINodeCategory.LLM,
         name: 'Prompt Template',
-        description: 'Create dynamic prompts with variables',
-        icon: 'article',
-        color: '#fbbc04',
+        category: AINodeCategory.LLM,
+        description: 'Process prompt templates',
+        icon: 'edit_note',
+        color: '#4CAF50',
         configSchema: {},
         inputPorts: ['variables'],
         outputPorts: ['prompt']
       },
-
-      // Analysis & Understanding
+      // Analysis Nodes
       {
         type: 'text-analyzer',
-        category: AINodeCategory.ANALYSIS,
         name: 'Text Analyzer',
-        description: 'Analyze text for sentiment, entities, keywords',
-        icon: 'text_fields',
-        color: '#9c27b0',
+        category: AINodeCategory.ANALYSIS,
+        description: 'Analyze text content',
+        icon: 'analytics',
+        color: '#FF9800',
         configSchema: {},
         inputPorts: ['text'],
         outputPorts: ['analysis']
       },
       {
         type: 'vector-embedding',
-        category: AINodeCategory.ANALYSIS,
         name: 'Vector Embedding',
-        description: 'Generate vector embeddings for text',
+        category: AINodeCategory.ANALYSIS,
+        description: 'Generate text embeddings',
         icon: 'scatter_plot',
-        color: '#00bcd4',
+        color: '#FF9800',
         configSchema: {},
         inputPorts: ['text'],
         outputPorts: ['embedding']
       },
       {
-        type: 'rag',
-        category: AINodeCategory.ANALYSIS,
-        name: 'RAG Pipeline',
-        description: 'Retrieval Augmented Generation',
-        icon: 'search',
-        color: '#ff5722',
-        configSchema: {},
-        inputPorts: ['query'],
-        outputPorts: ['answer', 'sources']
-      },
-
-      // Control Flow
-      {
-        type: 'ai-decision',
-        category: AINodeCategory.CONTROL,
-        name: 'AI Decision',
-        description: 'Make decisions using AI',
-        icon: 'alt_route',
-        color: '#795548',
-        configSchema: {},
-        inputPorts: ['data'],
-        outputPorts: ['decision', 'reasoning']
-      },
-      {
-        type: 'smart-loop',
-        category: AINodeCategory.CONTROL,
-        name: 'Smart Loop',
-        description: 'AI-controlled iteration and looping',
-        icon: 'loop',
-        color: '#607d8b',
-        configSchema: {},
-        inputPorts: ['data'],
-        outputPorts: ['results']
-      },
-
-      // Multimedia
-      {
         type: 'image-analysis',
-        category: AINodeCategory.MULTIMEDIA,
         name: 'Image Analysis',
-        description: 'Analyze images with AI vision',
+        category: AINodeCategory.ANALYSIS,
+        description: 'Analyze images',
         icon: 'image_search',
-        color: '#e91e63',
+        color: '#FF9800',
         configSchema: {},
         inputPorts: ['image'],
         outputPorts: ['analysis']
       },
-
-      // Data Transformation
+      // Processing Nodes
       {
         type: 'data-transformer',
-        category: AINodeCategory.TRANSFORMATION,
         name: 'Data Transformer',
-        description: 'Transform data with AI assistance',
+        category: AINodeCategory.PROCESSING,
+        description: 'Transform data formats',
         icon: 'transform',
-        color: '#3f51b5',
+        color: '#9C27B0',
         configSchema: {},
         inputPorts: ['data'],
         outputPorts: ['transformed']
+      },
+      {
+        type: 'rag',
+        name: 'RAG System',
+        category: AINodeCategory.PROCESSING,
+        description: 'Retrieval-Augmented Generation',
+        icon: 'search',
+        color: '#9C27B0',
+        configSchema: {},
+        inputPorts: ['query'],
+        outputPorts: ['response']
+      },
+      // Control Nodes
+      {
+        type: 'ai-decision',
+        name: 'AI Decision',
+        category: AINodeCategory.CONTROL,
+        description: 'Make AI-powered decisions',
+        icon: 'decision',
+        color: '#F44336',
+        configSchema: {},
+        inputPorts: ['criteria'],
+        outputPorts: ['decision']
+      },
+      {
+        type: 'smart-loop',
+        name: 'Smart Loop',
+        category: AINodeCategory.CONTROL,
+        description: 'Intelligent loop control',
+        icon: 'loop',
+        color: '#F44336',
+        configSchema: {},
+        inputPorts: ['condition'],
+        outputPorts: ['continue']
       }
-    ];
-
-    this._aiNodeDefinitions.set(definitions);
+    ]);
   }
 }

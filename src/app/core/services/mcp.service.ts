@@ -55,6 +55,19 @@ export class MCPService {
     return prompts;
   });
 
+  // Public methods to access server-specific capabilities
+  getServerTools(serverId: string): MCPTool[] {
+    return this._discoveredTools()[serverId] || [];
+  }
+
+  getServerResources(serverId: string): MCPResource[] {
+    return this._discoveredResources()[serverId] || [];
+  }
+
+  getServerPrompts(serverId: string): MCPPrompt[] {
+    return this._discoveredPrompts()[serverId] || [];
+  }
+
   private connections: Map<string, WebSocket | EventSource> = new Map();
   private requestId = 0;
 
@@ -264,27 +277,6 @@ export class MCPService {
     }
 
     return response.result;
-  }
-
-  /**
-   * Get tools available on a specific server
-   */
-  getServerTools(serverId: string): MCPTool[] {
-    return this._discoveredTools()[serverId] || [];
-  }
-
-  /**
-   * Get resources available on a specific server
-   */
-  getServerResources(serverId: string): MCPResource[] {
-    return this._discoveredResources()[serverId] || [];
-  }
-
-  /**
-   * Get prompts available on a specific server
-   */
-  getServerPrompts(serverId: string): MCPPrompt[] {
-    return this._discoveredPrompts()[serverId] || [];
   }
 
   // Private methods

@@ -10,9 +10,14 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatListModule } from '@angular/material/list';
+import { MatCardModule } from '@angular/material/card';
 import { FormsModule } from '@angular/forms';
 import { AIProviderService } from '../../core/ai/ai-provider.service';
 import { AIProviderConfig } from '../../core/ai/ai-providers';
+import { AIAssistantService } from '../../core/services/ai-assistant.service';
+import { MCPService } from '../../core/services/mcp.service';
 
 @Component({
   selector: 'app-ai-provider-config',
@@ -29,6 +34,9 @@ import { AIProviderConfig } from '../../core/ai/ai-providers';
     MatProgressSpinnerModule,
     MatTabsModule,
     MatChipsModule,
+    MatDividerModule,
+    MatListModule,
+    MatCardModule,
     FormsModule
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
