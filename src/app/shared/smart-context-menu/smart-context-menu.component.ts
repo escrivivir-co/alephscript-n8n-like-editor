@@ -5,7 +5,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatBadgeModule } from '@angular/material/badge';
-import { AIAssistantService, AISuggestion } from '../../core/services/ai-assistant.service';
+import { AIAssistantService } from '../../core/services/ai-assistant.service';
+import { AISuggestion } from '../../core/services/ai-assistant/ai-assistant.types';
 
 export interface ContextMenuPosition {
   x: number;

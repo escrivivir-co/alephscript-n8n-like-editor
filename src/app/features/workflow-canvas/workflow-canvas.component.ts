@@ -796,6 +796,19 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   handleKeyboardDown(event: KeyboardEvent) {
+    // Don't intercept keyboard events when user is typing in input fields
+    const target = event.target as HTMLElement;
+    if (target && (
+      target.tagName.toLowerCase() === 'input' ||
+      target.tagName.toLowerCase() === 'textarea' ||
+      target.tagName.toLowerCase() === 'select' ||
+      target.contentEditable === 'true' ||
+      target.closest('mat-dialog-container') ||
+      target.closest('mat-form-field')
+    )) {
+      return;
+    }
+
     // Update keyboard state
     if (event.key === 'Control' || event.key === 'Meta') {
       this.keyboardState.set({ ...this.keyboardState(), ctrlPressed: true });
@@ -804,7 +817,7 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
       this.keyboardState.set({ ...this.keyboardState(), shiftPressed: true });
     }
     
-    // Handle specific shortcuts
+    // Handle specific shortcuts only when not in input fields
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       this.deleteSelectedNode();
@@ -844,6 +857,19 @@ export class WorkflowCanvasComponent implements AfterViewInit, OnDestroy {
 
   @HostListener('document:keyup', ['$event'])
   handleKeyboardUp(event: KeyboardEvent) {
+    // Don't intercept keyboard events when user is typing in input fields
+    const target = event.target as HTMLElement;
+    if (target && (
+      target.tagName.toLowerCase() === 'input' ||
+      target.tagName.toLowerCase() === 'textarea' ||
+      target.tagName.toLowerCase() === 'select' ||
+      target.contentEditable === 'true' ||
+      target.closest('mat-dialog-container') ||
+      target.closest('mat-form-field')
+    )) {
+      return;
+    }
+
     if (event.key === 'Control' || event.key === 'Meta') {
       this.keyboardState.set({ ...this.keyboardState(), ctrlPressed: false });
     }

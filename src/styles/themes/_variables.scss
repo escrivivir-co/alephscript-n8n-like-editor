@@ -4,6 +4,31 @@
   --n8n-primary: #ff6d5a;
   --n8n-primary-light: #ff8a7b;
   --n8n-primary-dark: #e55a47;
+  --n8n-primary-rgb: 255, 109, 90;
+  
+  // Color system for components (matching n8n patterns)
+  --n8n-color-primary: #ff6d5a;
+  --n8n-color-primary-light: #ff8a7b;
+  --n8n-color-primary-rgb: 255, 109, 90;
+  
+  --n8n-color-background-xlight: #ffffff;
+  --n8n-color-background-light: #f8f9fa;
+  --n8n-color-background-base: #f1f3f4;
+  --n8n-color-background-dark: #e9ecef;
+  
+  --n8n-color-border-base: #e5e7eb;
+  --n8n-color-border-light: #f1f3f5;
+  
+  --n8n-color-text-dark: #1f2937;
+  --n8n-color-text-base: #374151;
+  --n8n-color-text-light: #6b7280;
+  
+  --n8n-color-success: #10b981;
+  --n8n-color-success-light: #d1fae5;
+  --n8n-color-warning: #f59e0b;
+  --n8n-color-warning-light: #fef3c7;
+  --n8n-color-error: #ef4444;
+  --n8n-color-error-light: #fee2e2;
   
   // Background Colors
   --n8n-bg-canvas: #f7f7f7;
