@@ -1,153 +1,178 @@
-<div class="workflow-canvas-container"
+<div class="workflow-canvas" 
+     #canvasContainer
+     [class.space-pan-mode]="keyboardState().isSpacePressed"
      (drop)="onDrop($event)"
-     (dragover)="onDragOver($event)">
+     (dragover)="onDragOver($event)"
+     (mousedown)="onCanvasMouseDown($event)"
+     (contextmenu)="onCanvasContextMenu($event)"
+     (mousemove)="onCanvasMouseMove($event)"
+     (mouseup)="onCanvasMouseUp($event)"
+     (wheel)="onWheel($event)"
+     tabindex="0">
   
-  <!-- Canvas Background -->
-  <div class="canvas-background">
-    <!-- Grid Pattern -->
-    <svg class="grid-pattern">
-      <defs>
-        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--n8n-border-light)" stroke-width="0.5"/>
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#grid)" />
-    </svg>
+  <!-- Zoom Controls -->
+  <div class="zoom-controls">
+    <button class="zoom-btn" (click)="zoomIn()" title="Zoom In">
+      <span>+</span>
+    </button>
+    <div class="zoom-level">{{ (canvasTransform().zoom * 100).toFixed(0) }}%</div>
+    <button class="zoom-btn" (click)="zoomOut()" title="Zoom Out">
+      <span>−</span>
+    </button>
+    <button class="zoom-btn" (click)="resetZoom()" title="Reset Zoom">
+      <span>⌂</span>
+    </button>
+    <button class="zoom-btn" (click)="fitToContent()" title="Fit to Content">
+      <span>⊞</span>
+    </button>
   </div>
+  
+  <!-- Transformable Canvas Content -->
+  <div class="canvas-viewport" 
+       [style.transform]="getTransformStyle()"
+       [style.transform-origin]="'0 0'">
+  
+    <!-- Canvas Background -->
+    <div class="canvas-background">
+      <svg class="canvas-grid" width="100%" height="100%">
+        <defs>
+          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--n8n-border-light)" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid)" />
+      </svg>
+    </div>
 
-  <!-- Canvas Content -->
-  <div class="canvas-content" 
-       #canvasContent
-       [style.transform]="'translate(' + canvasTransform().x + 'px, ' + canvasTransform().y + 'px) scale(' + canvasTransform().scale + ')'">
-    
+    <!-- Connection Lines SVG -->
+    <svg class="connections-layer" width="100%" height="100%">
+      @for (connection of workflowService.currentWorkflow().connections; track $index) {
+        <g class="connection-group">
+          <!-- Connection path -->
+          <path 
+            [attr.d]="getConnectionPath(connection)"
+            class="connection-line"
+            [class.selected]="false"
+            (click)="selectConnection(connection)"
+          />
+          <!-- Connection arrow -->
+          <circle 
+            [attr.cx]="getConnectionEndPoint(connection).x"
+            [attr.cy]="getConnectionEndPoint(connection).y"
+            r="4"
+            class="connection-arrow"
+          />
+        </g>
+      }
+      
+      <!-- Temporary connection line while connecting -->
+      @if (connectionState().isConnecting && mousePosition()) {
+        <path 
+          [attr.d]="getTempConnectionPath()"
+          class="temp-connection-line"
+        />
+      }
+    </svg>
+
     <!-- Workflow Nodes -->
-    @for (node of workflowNodes(); track node.id) {
-      <div class="workflow-node"
-           [style.left.px]="node.position.x"
-           [style.top.px]="node.position.y"
-           [class.selected]="selectedNodeId() === node.id"
-           (click)="selectNode(node.id)"
-           (mousedown)="startNodeDrag($event, node)">
-        
-        <div class="node-header">
-          <div class="node-icon">
-            <mat-icon>{{ getNodeIcon(node.type) }}</mat-icon>
-          </div>
-          <div class="node-title">{{ node.name }}</div>
-          <button class="node-menu" mat-icon-button [matMenuTriggerFor]="nodeMenu">
-            <mat-icon>more_vert</mat-icon>
-          </button>
-        </div>
-        
-        <div class="node-content">
-          <div class="node-status">
-            @if (getNodeStatus(node.id) === 'success') {
-              <mat-icon class="status-success">check_circle</mat-icon>
-            } @else if (getNodeStatus(node.id) === 'error') {
-              <mat-icon class="status-error">error</mat-icon>
-            } @else if (getNodeStatus(node.id) === 'running') {
-              <mat-icon class="status-running">sync</mat-icon>
+    <div class="canvas-content">
+      @for (node of workflowService.workflowNodes(); track node.id) {
+        <div class="workflow-node"
+             [style.left.px]="node.position.x"
+             [style.top.px]="node.position.y"
+             [style.background-color]="getNodeColor(node)"
+             [class.selected]="workflowService.selectedNodeId() === node.id"
+             [class.dragging]="dragState().nodeId === node.id"
+             [class.executing]="getNodeExecutionState(node.id) === 'running'"
+             [class.success]="getNodeExecutionState(node.id) === 'success'"
+             [class.error]="getNodeExecutionState(node.id) === 'error'"
+             [class.validation-error]="getNodeValidationStatus(node.id) === 'error'"
+             [class.validation-warning]="getNodeValidationStatus(node.id) === 'warning'"
+             (mousedown)="onNodeMouseDown($event, node)"
+             (click)="selectNode(node)">
+          
+          <!-- Validation Status Indicator -->
+          @if (getNodeValidationStatus(node.id) !== 'valid') {
+            <div class="validation-status" [attr.data-status]="getNodeValidationStatus(node.id)">
+              @switch (getNodeValidationStatus(node.id)) {
+                @case ('error') {
+                  <div class="validation-icon error" title="Validation errors">⚠️</div>
+                }
+                @case ('warning') {
+                  <div class="validation-icon warning" title="Validation warnings">⚠️</div>
+                }
+              }
+            </div>
+          }
+          
+          <!-- Execution Status Indicator -->
+          <div class="execution-status" [attr.data-status]="getNodeExecutionState(node.id)">
+            @switch (getNodeExecutionState(node.id)) {
+              @case ('running') {
+                <div class="loading-spinner"></div>
+              }
+              @case ('success') {
+                <div class="success-icon">✓</div>
+              }
+              @case ('error') {
+                <div class="error-icon">✕</div>
+              }
             }
           </div>
           
-          <!-- Connection Points -->
-          <div class="connection-points">
-            <!-- Input connections -->
-            @if (hasInputs(node.type)) {
-              <div class="input-point" 
-                   [attr.data-node-id]="node.id"
-                   [attr.data-connection-type]="'input'">
-              </div>
-            }
-            
-            <!-- Output connections -->
-            @if (hasOutputs(node.type)) {
-              <div class="output-point"
-                   [attr.data-node-id]="node.id" 
-                   [attr.data-connection-type]="'output'">
-              </div>
-            }
+          <div class="node-header">
+            <div class="node-icon">{{ getNodeIcon(node) }}</div>
+            <span class="node-name">{{ node.name }}</span>
+          </div>
+          
+          <!-- Input/Output Connection Points -->
+          <div class="node-connections">
+            <div class="input-connection" 
+                 title="Input"
+                 (mousedown)="onConnectionMouseDown($event, node, 'input')"
+                 (mouseup)="onConnectionMouseUp($event, node, 'input')"></div>
+            <div class="output-connection" 
+                 title="Output"
+                 (mousedown)="onConnectionMouseDown($event, node, 'output')"
+                 (mouseup)="onConnectionMouseUp($event, node, 'output')"></div>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Welcome Message when no nodes -->
+    @if (workflowService.workflowNodes().length === 0) {
+      <div class="welcome-message">
+        <div class="welcome-content">
+          <h2>Welcome to n8n Clone</h2>
+          <p>Drag nodes from the sidebar to start building your workflow</p>
+          <div class="welcome-features">
+            <div class="feature">
+              <span class="feature-icon">🎯</span>
+              <span>Drag & Drop Nodes</span>
+            </div>
+            <div class="feature">
+              <span class="feature-icon">🔗</span>
+              <span>Connect Workflows</span>
+            </div>
+            <div class="feature">
+              <span class="feature-icon">⚡</span>
+              <span>Execute Automation</span>
+            </div>
           </div>
         </div>
       </div>
     }
-
-    <!-- Connection Lines (SVG) -->
-    <svg class="connections-layer" 
-         width="100%" 
-         height="100%"
-         style="position: absolute; top: 0; left: 0; pointer-events: none;">
-      @for (connection of workflowConnections(); track connection.source + '-' + connection.target) {
-        <path [attr.d]="getConnectionPath(connection)"
-              class="connection-line"
-              stroke="var(--n8n-connection-main)"
-              stroke-width="2"
-              fill="none"/>
-      }
-    </svg>
-
-    <!-- Temporary connection line while dragging -->
-    @if (dragConnection()) {
-      <svg class="temp-connection" 
-           width="100%" 
-           height="100%"
-           style="position: absolute; top: 0; left: 0; pointer-events: none;">
-        <path [attr.d]="dragConnection()"
-              stroke="var(--n8n-primary)"
-              stroke-width="2"
-              stroke-dasharray="5,5"
-              fill="none"/>
-      </svg>
-    }
   </div>
-
-  <!-- Canvas Controls -->
-  <div class="canvas-controls">
-    <button mat-fab 
-            color="primary" 
-            class="zoom-in"
-            (click)="zoomIn()">
-      <mat-icon>add</mat-icon>
-    </button>
-    
-    <button mat-fab 
-            color="primary" 
-            class="zoom-out"
-            (click)="zoomOut()">
-      <mat-icon>remove</mat-icon>
-    </button>
-    
-    <button mat-fab 
-            color="primary" 
-            class="reset-zoom"
-            (click)="resetZoom()">
-      <mat-icon>center_focus_strong</mat-icon>
-    </button>
-  </div>
-
-  <!-- Empty State -->
-  @if (workflowNodes().length === 0) {
-    <div class="empty-state">
-      <mat-icon class="empty-icon">account_tree</mat-icon>
-      <h3>Start building your workflow</h3>
-      <p>Drag nodes from the sidebar to begin creating your automation</p>
-    </div>
-  }
 </div>
 
-<!-- Node Context Menu -->
-<mat-menu #nodeMenu="matMenu">
-  <button mat-menu-item (click)="duplicateNode()">
-    <mat-icon>content_copy</mat-icon>
-    Duplicate
-  </button>
-  <button mat-menu-item (click)="deleteNode()">
-    <mat-icon>delete</mat-icon>
-    Delete
-  </button>
-  <mat-divider></mat-divider>
-  <button mat-menu-item (click)="executeNode()">
-    <mat-icon>play_arrow</mat-icon>
-    Execute
-  </button>
-</mat-menu>
+<!-- Smart Context Menu -->
+<app-smart-context-menu
+  [position]="contextMenuPosition()"
+  [isVisible]="contextMenuVisible()"
+  [targetNodeId]="contextMenuTargetNode()"
+  (close)="closeContextMenu()"
+  (suggestionSelect)="onSuggestionSelect($event)"
+  (nodeAdd)="onContextNodeAdd($event)"
+  (actionSelect)="onContextAction($event)">
+</app-smart-context-menu>
